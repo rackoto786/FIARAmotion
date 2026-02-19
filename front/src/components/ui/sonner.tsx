@@ -17,6 +17,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           description: "group-[.toast]:text-muted-foreground",
           actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
           cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+          success: "group-[.toaster]:text-success-foreground group-[.toaster]:bg-success group-[.toaster]:border-success",
+          error: "group-[.toaster]:text-destructive-foreground group-[.toaster]:bg-destructive group-[.toaster]:border-destructive",
         },
       }}
       {...props}

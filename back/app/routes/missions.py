@@ -36,6 +36,7 @@ def mission_to_dict(m: Mission) -> dict:
         "zone": m.zone,
         "distancePrevue": m.distance_prevue,
         "trajet": m.trajet,
+        "description": m.description,
         "createdAt": m.created_at.isoformat() if m.created_at else None,
     }
 
@@ -130,6 +131,7 @@ def create_mission():
             zone=data.get("zone", "ville"),
             distance_prevue=float(data.get("distancePrevue") or 0) if data.get("distancePrevue") else None,
             trajet=data.get("trajet"),
+            description=data.get("description"),
         )
         
         db.session.add(m)
@@ -182,7 +184,10 @@ def create_mission():
                 description=planning_description,
                 status="en_attente",
                 created_by_id=m.created_by_id,
-                mission_id=m.id
+                mission_id=m.id,
+                priorite={"Critique": 1, "Haute": 2, "Moyenne": 3, "Basse": 4, "Faible": 5}.get(m.priorite, 3),
+                numero_om=m.numero_om,
+                zone=m.zone
             )
             db.session.add(new_planning)
             print(f"[PLANNING_SYNC] SUCCESS: Planning {new_planning.id} added to session for Mission {m.id}")
@@ -260,6 +265,7 @@ def update_mission(mission_id: str):
         "zone": "zone",
         "distancePrevue": "distance_prevue",
         "trajet": "trajet",
+        "description": "description",
     }
     
     for api_field, model_field in field_mapping.items():
@@ -296,6 +302,55 @@ def update_mission(mission_id: str):
         m.kilometre_parcouru = km_retour - km_depart
     else:
         m.kilometre_parcouru = 0
+
+    # Auto-update Vehicle Mileage if Return KM > Current Vehicle KM
+    if km_retour > 0:
+        vehicle = Vehicle.query.get(m.vehicule_id)
+        if vehicle:
+            current_km = vehicle.kilometrage_actuel or 0
+            if km_retour > current_km:
+                print(f"[MISSION AUTO-UPDATE] Updating Vehicle {vehicle.immatriculation} mileage from {current_km} to {km_retour} (Source: Mission {m.reference})")
+                vehicle.kilometrage_actuel = km_retour
+                
+                # Check Maintenance Alerts
+                from ..utils.maintenance_utils import check_all_maintenance_alerts
+                check_all_maintenance_alerts(vehicle)
+
+    # Synchronize with Planning
+    try:
+        planning_item = Planning.query.filter_by(mission_id=m.id).first()
+        if planning_item:
+            print(f"[MISSION-PLANNING SYNC] Updating Planning {planning_item.id} for Mission {m.reference}")
+            planning_item.vehicule_id = m.vehicule_id
+            planning_item.conducteur_id = m.conducteur_id
+            
+            # Combine date and float hour for Planning datetime objects
+            from datetime import time
+            def get_dt(d_obj, h_val):
+                h_val = h_val or 0.0
+                hours = int(h_val)
+                minutes = int((h_val - hours) * 60)
+                if hours >= 24: hours = 23; minutes = 59
+                return datetime.combine(d_obj, time(hours, minutes))
+
+            planning_item.date_debut = get_dt(m.date_debut, m.heure_depart)
+            planning_item.date_fin = get_dt(m.date_fin or m.date_debut, m.heure_retour)
+            
+            # Update description to match new details
+            planning_item.description = f"Mission {m.reference}: {m.lieu_depart} -> {m.lieu_destination}"
+            if m.missionnaire:
+                planning_item.description += f" ({m.missionnaire})"
+            
+            # Update priority
+            priority_map = {"Critique": 1, "Haute": 2, "Moyenne": 3, "Basse": 4, "Faible": 5}
+            planning_item.priorite = priority_map.get(m.priorite, 3)
+            
+            # Sync OM number and zone
+            planning_item.numero_om = m.numero_om
+            planning_item.zone = m.zone
+
+    except Exception as e:
+        print(f"[MISSION-PLANNING SYNC] Error: {e}")
 
     try:
         db.session.commit()

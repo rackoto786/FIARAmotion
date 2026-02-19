@@ -1,4 +1,8 @@
-Found 3 users.
-ID: 50d74e39-79d3-4146-a838-9be81d8c66b9, Email: pcr04536, Name: rakoto, Role: collaborator, Password Hash: scrypt:327
-ID: c8047d01-0a45-44c7-9d86-1363a683acea, Email: rackoto786@gmail.com, Name: Administrateur, Role: admin, Password Hash: scrypt:327
-ID: 6b68f0ca-3089-4b5f-9cfe-4a8619366bb5, Email: pcr0007, Name: nary, Role: collaborator, Password Hash: scrypt:327
+Found 7 users.
+ID: 94e17842-8d01-4061-838e-f67584b1e19a, Email: pcrs009, Name: nary, Role: collaborator, Token: None
+ID: 5b4b9fa9-f615-4496-a1e0-b59c56e2e294, Email: pcrs0094, Name: RAZAFINDRAINIKOTO Dinandonjanahary, Role: technician, Token: 4e9c6c313c9e082ad3664b3d0db87561df6c70fbe9dba8feb42543e52d9da6f5
+ID: a0d84dcf-7f08-41e1-b802-6971493d64cc, Email: pcrs002, Name: Sahaza, Role: technician, Token: 8dac8dd9f6448c6a39f4b8955c5c763be572d6033cf36b0f3b9b7ef6b3438710
+ID: 4c375fcd-19bd-46bb-97d0-240f383728bc, Email: pcrs0001, Name: Tsiory Janneto, Role: direction, Token: 6d26c09043d6aa8bea557682b6751917494c20f3bd4ea16dd2fa44bbda036d64
+ID: 50d74e39-79d3-4146-a838-9be81d8c66b9, Email: pcr04536, Name: rakoto, Role: collaborator, Token: None
+ID: a1b111ce-9dcc-47b8-834c-8b930546237d, Email: pcrs0007, Name: narindra, Role: driver, Token: f4252fd32ec7dae098f5b7ef9b173a7c81aea2452891faa95a12e1a74bdd58a3
+ID: c8047d01-0a45-44c7-9d86-1363a683acea, Email: rackoto786@gmail.com, Name: Administrateur, Role: admin, Token: 4f850289355c732a7a90a410fde41ceccff379aafe2352c9d5c63ff33b5c3b23

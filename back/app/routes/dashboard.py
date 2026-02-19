@@ -126,8 +126,18 @@ def get_dashboard_stats():
     else:
         # Default: Admin / Technician / Direction
         total_vehicles = Vehicle.query.count()
-        vehicles_in_service = Vehicle.query.filter_by(statut='en_service').count()
-        vehicles_in_maintenance = Vehicle.query.filter_by(statut='en_maintenance').count()
+        
+        # En Service: 'principale', 'en_service', 'disponible', 'sur_terrain', 'reserve', 'occupee', etc.
+        # This basically means anything NOT 'technique' or 'exceptionnel' or matching variants
+        vehicles_in_service = Vehicle.query.filter(
+            Vehicle.statut.in_(['principale', 'en_service', 'disponible', 'sur_terrain', 'reserve', 'mission'])
+        ).count()
+        
+        # En Maintenance: 'technique', 'en_maintenance', 'reparation'
+        vehicles_in_maintenance = Vehicle.query.filter(
+            Vehicle.statut.in_(['technique', 'en_maintenance', 'reparation'])
+        ).count()
+        
         total_drivers = Driver.query.count()
         active_drivers = Driver.query.filter_by(statut='actif').count()
         pending_maintenance = Maintenance.query.filter_by(statut='en_attente').count()
@@ -147,5 +157,8 @@ def get_dashboard_stats():
             'entretiensEnAttente': pending_maintenance,
             'missionsEnCours': ongoing_missions,
             'consommationMoyenne': round(float(avg_consumption or 0), 2),
+            # Vehicle Breakdown
+            'totalVoitures': Vehicle.query.filter(func.lower(Vehicle.type_vehicule).in_(['voiture', 'vehicule_leger', 'suv', 'pickup'])).count(),
+            'totalMotos': Vehicle.query.filter(func.lower(Vehicle.type_vehicule).in_(['moto', 'motocyclette', 'deux_roues'])).count(),
             **charts
         }), 200

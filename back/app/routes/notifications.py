@@ -5,7 +5,7 @@ from sqlalchemy import or_, and_, outerjoin
 
 bp = Blueprint("notifications", __name__)
 
-@bp.get("/")
+@bp.get("")
 def get_notifications():
     """
     Récupère les notifications pour l'utilisateur actuel.
@@ -18,7 +18,7 @@ def get_notifications():
     user = User.query.filter_by(token=token).first()
     
     if not user:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "Unauthorized"}), 401
 
     # Les notifications ciblées sur son rôle (gestion des rôles multiples séparés par virgule) OU sur son ID utilisateur spécifique
     notifications = Notification.query.filter(
@@ -60,7 +60,7 @@ def mark_as_read(id):
     user = User.query.filter_by(token=token).first()
     
     if not user:
-        return jsonify({"error": "User not found"}), 404
+        return jsonify({"error": "Unauthorized"}), 401
 
     existing_read = NotificationRead.query.filter_by(user_id=user.id, notification_id=id).first()
     if not existing_read:

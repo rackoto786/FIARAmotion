@@ -6,6 +6,7 @@ import { DataTable } from '@/components/common/DataTable';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { Droplets, Plus, Edit, Trash2, Camera, Loader2, Sparkles, Search, CheckCircle2, XCircle, MoreVertical, Gauge, Coins, MapPin, ShieldCheck, Clock, ClipboardList, Filter, X, Upload, Eye, Calendar, TrendingUp } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fuelService } from '@/services/fuelService';
@@ -59,6 +60,7 @@ const STATION_OPTIONS = [
 ];
 
 const FuelPage: React.FC = () => {
+  const { confirm } = useConfirm();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -769,7 +771,15 @@ const FuelPage: React.FC = () => {
                               <Edit className="mr-2 h-4 w-4" />
                               <span>Modifier</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => { if (confirm('Supprimer cette entrée ?')) deleteMutation.mutate(e.id); }} className="text-destructive focus:text-destructive">
+                            <DropdownMenuItem onClick={async () => {
+                              const confirmed = await confirm({
+                                title: "Supprimer l'entrée",
+                                description: "Êtes-vous sûr de vouloir supprimer cette entrée de carburant ?",
+                                confirmText: "Supprimer",
+                                variant: "destructive"
+                              });
+                              if (confirmed) deleteMutation.mutate(e.id);
+                            }} className="text-destructive focus:text-destructive">
                               <Trash2 className="mr-2 h-4 w-4" />
                               <span>Supprimer</span>
                             </DropdownMenuItem>

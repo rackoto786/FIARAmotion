@@ -11,6 +11,7 @@ interface AuthContextType {
   register: (name: string, matricule: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   switchRole: (role: UserRole) => void;
+  resetPassword: (matricule: string) => Promise<{ success: boolean; message?: string; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -44,6 +45,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
     setIsLoading(false);
   }, []);
+
+  // Heartbeat: signal server every 60s that user is active
+  useEffect(() => {
+    if (!user) return;
+    const sendHeartbeat = () => {
+      apiClient.post('/users/heartbeat').catch(() => { });
+    };
+    sendHeartbeat(); // immediate on login
+    const interval = setInterval(sendHeartbeat, 60000);
+    return () => clearInterval(interval);
+  }, [user?.token]);
 
   const login = async (matricule: string, password: string): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
@@ -91,8 +103,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = async () => {
     try {
       await apiClient.post('/auth/logout');
-    } catch (error) {
-      console.error('Logout error:', error);
+    } catch (error: any) {
+      if (error.response && error.response.status !== 401) {
+        console.error('Logout error:', error);
+      }
     } finally {
       setUser(null);
       apiClient.clearAuthToken();
@@ -124,6 +138,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const resetPassword = async (matricule: string): Promise<{ success: boolean; message?: string; error?: string }> => {
+    try {
+      const response = await apiClient.post<any>('/auth/reset-password-request', { email: matricule });
+      return {
+        success: response.data.success,
+        message: response.data.message,
+        error: response.data.error
+      };
+    } catch (error: any) {
+      console.error('Reset password error:', error);
+      const errorMessage = error.response?.data?.error || 'Erreur lors de la demande de réinitialisation';
+      return { success: false, error: errorMessage };
+    }
+  };
+
   const permissions = user ? ROLE_PERMISSIONS[user.role] : null;
 
   return (
@@ -137,6 +166,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         register,
         logout,
         switchRole,
+        resetPassword,
       }}
     >
       {children}

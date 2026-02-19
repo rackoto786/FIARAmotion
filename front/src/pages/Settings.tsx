@@ -15,14 +15,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { mockActionLogs } from '@/data/mockData'; // Kept for Logs tab for now, or could fetch real logs too if endpoint exists
 import { ROLE_LABELS, UserRole, User } from '@/types';
 import {
   Settings as SettingsIcon,
   Users,
   Shield,
   Bell,
-  Database,
   Activity,
   Plus,
   Edit,
@@ -31,6 +29,7 @@ import {
   XCircle,
   Filter,
   X,
+  Key,
 } from 'lucide-react';
 import {
   Popover,
@@ -45,17 +44,20 @@ import { logsService, Log } from '@/services/logs';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import UserSessionLogsModal from '@/components/logs/UserSessionLogsModal';
-
 import { EditUserDialog } from '@/components/users/EditUserDialog';
-import { differenceInHours } from 'date-fns';
+import { ResetPasswordDialog } from '@/components/users/ResetPasswordDialog';
+import { useConfirm } from '@/contexts/ConfirmContext';
 
 const Settings: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { confirm } = useConfirm();
+
   const [users, setUsers] = useState<User[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [resettingUser, setResettingUser] = useState<User | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
 
@@ -70,10 +72,11 @@ const Settings: React.FC = () => {
   // Logs state
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [logFilters, setLogFilters] = useState({ start: '', end: '', startHour: '', endHour: '', userId: '' });
+  const [isLive, setIsLive] = useState(true); // Default to live logs
 
-  const fetchLogs = async () => {
+  const fetchLogs = async (background = false) => {
     try {
-      setLoadingLogs(true);
+      if (!background) setLoadingLogs(true);
       const data = await logsService.getAll({
         startDate: logFilters.start ? new Date(logFilters.start).toISOString() : undefined,
         endDate: logFilters.end ? new Date(logFilters.end).toISOString() : undefined,
@@ -84,15 +87,24 @@ const Settings: React.FC = () => {
       setLogs(data);
     } catch (error) {
       console.error("Failed to fetch logs", error);
-      toast.error("Erreur lors du chargement des logs");
+      if (!background) toast.error("Erreur lors du chargement des logs");
     } finally {
-      setLoadingLogs(false);
+      if (!background) setLoadingLogs(false);
     }
   };
 
+  // Real-time polling
   useEffect(() => {
-    fetchLogs();
-  }, [logFilters]);
+    fetchLogs(); // Initial fetch
+
+    let interval: NodeJS.Timeout;
+    if (isLive) {
+      interval = setInterval(() => {
+        fetchLogs(true); // Background fetch
+      }, 3000); // Poll every 3 seconds
+    }
+    return () => clearInterval(interval);
+  }, [isLive, logFilters]); // Re-run when live mode toggles or filters change
 
   // Filter states
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending'>('all');
@@ -130,7 +142,15 @@ const Settings: React.FC = () => {
   }, []);
 
   const handleDeleteUser = async (id: string) => {
-    if (!confirm("Êtes-vous sûr de vouloir supprimer cet utilisateur ?")) return;
+    const confirmed = await confirm({
+      title: "Supprimer l'utilisateur",
+      description: "Êtes-vous sûr de vouloir supprimer cet utilisateur ? Cette action est irréversible.",
+      confirmText: "Supprimer",
+      cancelText: "Annuler",
+      variant: "destructive"
+    });
+
+    if (!confirmed) return;
     try {
       await userService.delete(id);
       toast.success("Utilisateur supprimé");
@@ -139,12 +159,6 @@ const Settings: React.FC = () => {
       console.error("Failed to delete user", error);
       toast.error("Erreur lors de la suppression");
     }
-  };
-
-  const isNewUser = (dateString: string) => {
-    // Logic changed: New users are those with status 'pending'
-    // Old logic: return differenceInHours(new Date(), new Date(dateString)) < 24;
-    return false;
   };
 
   const pendingUsers = users.filter(u => u.status === 'pending');
@@ -181,7 +195,6 @@ const Settings: React.FC = () => {
           </TabsTrigger>
         </TabsList>
 
-        {/* Users Tab */}
         <TabsContent value="users" className="space-y-4">
           <Card variant="glass">
             <CardHeader className="flex flex-row items-center justify-between">
@@ -296,7 +309,16 @@ const Settings: React.FC = () => {
                             <p className="font-medium">{user.name}</p>
                             {isPending && <Badge variant="outline" className="text-[10px] h-4 px-1 text-yellow-600 border-yellow-600 bg-yellow-500/10">En attente</Badge>}
                           </div>
-                          <p className="text-sm text-muted-foreground">{user.email}</p>
+                          <div className="flex flex-col mt-0.5">
+                            <span className="text-[10px] text-muted-foreground">
+                              <span className="font-semibold uppercase opacity-60">Matricule:</span> {user.email}
+                            </span>
+                            {user.profileEmail && (
+                              <span className="text-[10px] text-muted-foreground">
+                                <span className="font-semibold uppercase opacity-60">Email:</span> {user.profileEmail}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
@@ -313,6 +335,9 @@ const Settings: React.FC = () => {
                         <div className="flex gap-1">
                           <Button variant="ghost" size="icon" onClick={() => setEditingUser(user)} title="Modifier l'utilisateur">
                             <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => setResettingUser(user)} title="Réinitialiser le mot de passe" className="text-yellow-500">
+                            <Key className="h-4 w-4" />
                           </Button>
                           <Button variant="outline" size="sm" onClick={() => { setSelectedUserId(user.id); setUserModalOpen(true); }} title="Voir ses actions">
                             Voir ses actions
@@ -342,11 +367,6 @@ const Settings: React.FC = () => {
                     </div>
                   );
                 })}
-                {users.length === 0 && !loading && (
-                  <div className="text-center py-8 text-muted-foreground">
-                    Aucun utilisateur trouvé.
-                  </div>
-                )}
               </div>
             </CardContent>
           </Card>
@@ -359,7 +379,12 @@ const Settings: React.FC = () => {
           onSuccess={fetchUsers}
         />
 
-        {/* Roles Tab */}
+        <ResetPasswordDialog
+          user={resettingUser}
+          open={!!resettingUser}
+          onOpenChange={(open) => !open && setResettingUser(null)}
+        />
+
         <TabsContent value="roles" className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {Object.entries(ROLE_LABELS).map(([role, label]) => (
@@ -445,7 +470,6 @@ const Settings: React.FC = () => {
           </div>
         </TabsContent>
 
-        {/* Notifications Tab */}
         <TabsContent value="notifications" className="space-y-4">
           <Card variant="glass">
             <CardHeader>
@@ -504,7 +528,6 @@ const Settings: React.FC = () => {
           </Card>
         </TabsContent>
 
-        {/* Logs Tab */}
         <TabsContent value="logs" className="space-y-4">
           <Card variant="glass">
             <CardHeader>
@@ -585,16 +608,20 @@ const Settings: React.FC = () => {
                   </PopoverContent>
                 </Popover>
 
-                {(logFilters.start || logFilters.end || logFilters.startHour || logFilters.endHour || logFilters.userId) && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setLogFilters({ start: '', end: '', startHour: '', endHour: '', userId: '' })}
-                    className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                )}
+                <div className="flex items-center gap-2 ml-auto">
+                  <Label htmlFor="live-mode" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    {isLive && <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                    </span>}
+                    Temps réel
+                  </Label>
+                  <Switch
+                    id="live-mode"
+                    checked={isLive}
+                    onCheckedChange={setIsLive}
+                  />
+                </div>
               </div>
 
               {logFilters.userId && (
@@ -658,12 +685,12 @@ const Settings: React.FC = () => {
           </Card>
         </TabsContent>
       </Tabs>
-        <UserSessionLogsModal
-          userId={selectedUserId}
-          open={userModalOpen}
-          onOpenChange={(o) => { setUserModalOpen(o); if (!o) setSelectedUserId(null); }}
-        />
-    </div >
+      <UserSessionLogsModal
+        userId={selectedUserId}
+        open={userModalOpen}
+        onOpenChange={(o) => { setUserModalOpen(o); if (!o) setSelectedUserId(null); }}
+      />
+    </div>
   );
 };
 

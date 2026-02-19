@@ -8,6 +8,7 @@ import { Plus, Trash2, Pencil, Search, Check, X, Archive, Clock, MapPin, Wrench,
 import { apiClient } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { PLANNING_STATUS_LABELS, PlanningStatus } from '@/types';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { cn, formatDateFr } from "@/lib/utils";
 import {
   Dialog,
@@ -86,6 +87,7 @@ const StatusTabs = ({ activeTab, onTabChange }: {
 
 const Planning: React.FC = () => {
   const { user, permissions } = useAuth();
+  const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -275,8 +277,15 @@ const Planning: React.FC = () => {
     }
   };
 
-  const handleDelete = () => {
-    if (editingItem && confirm("Êtes-vous sûr de vouloir supprimer cette réservation ?")) {
+  const handleDelete = async () => {
+    const confirmed = await confirm({
+      title: "Supprimer la réservation",
+      description: "Êtes-vous sûr de vouloir supprimer cette réservation ?",
+      confirmText: "Supprimer",
+      variant: "destructive"
+    });
+
+    if (editingItem && confirmed) {
       deleteMutation.mutate(editingItem.id);
     }
   };
@@ -575,89 +584,94 @@ const Planning: React.FC = () => {
       />
 
       {/* New Navigation Header matching design */}
-      <div className="flex flex-col xl:flex-row gap-4 justify-between items-start xl:items-center">
+      <div className="flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">
         {/* Date Navigation */}
-        <div className="flex items-center gap-2 bg-background/50 backdrop-blur border rounded-lg p-1">
-          <Button variant="ghost" size="icon" onClick={handlePrev} className="h-8 w-8">
+        <div className="flex items-center gap-2 bg-background/50 backdrop-blur border rounded-lg p-1 w-full lg:w-auto overflow-hidden">
+          <Button variant="ghost" size="icon" onClick={handlePrev} className="h-8 w-8 shrink-0">
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <div className="px-4 font-semibold min-w-[280px] text-center text-primary">
+          <div className="px-4 font-semibold min-w-0 flex-1 lg:min-w-[280px] text-center text-primary truncate text-sm md:text-base">
             {getHeaderLabel()}
           </div>
-          <Button variant="ghost" size="icon" onClick={handleNext} className="h-8 w-8">
+          <Button variant="ghost" size="icon" onClick={handleNext} className="h-8 w-8 shrink-0">
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
 
-        {/* View Selectors */}
-        <div className="flex bg-secondary/50 p-1 rounded-xl">
-          <Button
-            variant={viewMode === 'day' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => {
-              setViewMode('day');
-              setStatusFilter('all');
-            }}
-            className={cn("gap-2", viewMode === 'day' ? "bg-teal-600 hover:bg-teal-700" : "")}
-          >
-            <LayoutList className="h-4 w-4" />
-            Vue Jour
-          </Button>
-          <Button
-            variant={viewMode === 'week' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => {
-              setViewMode('week');
-              setStatusFilter('all');
-            }}
-            className={cn("gap-2", viewMode === 'week' ? "bg-teal-600 hover:bg-teal-700" : "")}
-          >
-            <CalendarDays className="h-4 w-4" />
-            Vue Hebdomadaire
-          </Button>
-          <Button
-            variant={viewMode === 'month' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => {
-              setViewMode('month');
-              setStatusFilter('all');
-            }}
-            className={cn("gap-2", viewMode === 'month' ? "bg-teal-600 hover:bg-teal-700" : "")}
-          >
-            <Calendar className="h-4 w-4" />
-            Vue Mensuelle
-          </Button>
-          <Button
-            variant={viewMode === 'kanban' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('kanban')}
-            className={cn("gap-2", viewMode === 'kanban' ? "bg-teal-600 hover:bg-teal-700" : "")}
-          >
-            <LayoutList className="h-4 w-4" />
-            Kanban
-          </Button>
-        </div>
+        {/* View Selectors & Annual Buttons */}
+        <div className="flex flex-wrap gap-4 w-full lg:w-auto">
+          {/* View Selectors */}
+          <div className="flex flex-wrap bg-secondary/50 p-1 rounded-xl w-full sm:w-auto">
+            <Button
+              variant={viewMode === 'day' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => {
+                setViewMode('day');
+                setStatusFilter('all');
+              }}
+              className={cn("gap-2 flex-1 sm:flex-none", viewMode === 'day' ? "bg-teal-600 hover:bg-teal-700" : "")}
+            >
+              <LayoutList className="h-4 w-4" />
+              Vue Jour
+            </Button>
+            <Button
+              variant={viewMode === 'week' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => {
+                setViewMode('week');
+                setStatusFilter('all');
+              }}
+              className={cn("gap-2 flex-1 sm:flex-none", viewMode === 'week' ? "bg-teal-600 hover:bg-teal-700" : "")}
+            >
+              <CalendarDays className="h-4 w-4" />
+              Vue Hebdomadaire
+            </Button>
+            <Button
+              variant={viewMode === 'month' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => {
+                setViewMode('month');
+                setStatusFilter('all');
+              }}
+              className={cn("gap-2 flex-1 sm:flex-none", viewMode === 'month' ? "bg-teal-600 hover:bg-teal-700" : "")}
+            >
+              <Calendar className="h-4 w-4" />
+              Vue Mensuelle
+            </Button>
+            <Button
+              variant={viewMode === 'kanban' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('kanban')}
+              className={cn("gap-2 flex-1 sm:flex-none", viewMode === 'kanban' ? "bg-teal-600 hover:bg-teal-700" : "")}
+            >
+              <LayoutList className="h-4 w-4" />
+              Kanban
+            </Button>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant={viewMode === 'year' ? 'default' : 'ghost'}
-            className={cn("gap-2", viewMode === 'year' ? "bg-teal-600 hover:bg-teal-700" : "bg-teal-600/10 hover:bg-teal-600/20 text-teal-400")}
-            onClick={() => {
-              setViewMode('year');
-              setStatusFilter('all');
-            }}
-          >
-            <Calendar className="h-4 w-4" />
-            Planification annuelle
-          </Button>
-          <Button
-            variant="default"
-            className="bg-teal-600 hover:bg-teal-700 gap-2"
-            onClick={() => setIsDriverDialogOpen(true)}
-          >
-            <Calendar className="h-4 w-4" />
-            Cal. annuel conducteur
-          </Button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Button
+              variant={viewMode === 'year' ? 'default' : 'ghost'}
+              className={cn("gap-2 flex-1 sm:flex-none", viewMode === 'year' ? "bg-teal-600 hover:bg-teal-700" : "bg-teal-600/10 hover:bg-teal-600/20 text-teal-400")}
+              onClick={() => {
+                setViewMode('year');
+                setStatusFilter('all');
+              }}
+            >
+              <Calendar className="h-4 w-4" />
+              <span className="hidden sm:inline">Planification annuelle</span>
+              <span className="sm:hidden">Plan. Annuelle</span>
+            </Button>
+            <Button
+              variant="default"
+              className="bg-teal-600 hover:bg-teal-700 gap-2 flex-1 sm:flex-none"
+              onClick={() => setIsDriverDialogOpen(true)}
+            >
+              <Calendar className="h-4 w-4" />
+              <span className="hidden sm:inline">Cal. annuel conducteur</span>
+              <span className="sm:hidden">Cal. Cond.</span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -806,77 +820,78 @@ const Planning: React.FC = () => {
             })()}
           </div>
         ) : (
-          <>
-            {/* Week Calendar Header */}
-            <Card variant="glass">
-              <CardContent className="p-4">
-                <div className="grid gap-2 grid-cols-8">
-                  <div className="text-sm font-medium text-muted-foreground">Véhicule</div>
-                  {weekDays.map(day => (
-                    <div
-                      key={day.date}
-                      className={`text-center p-2 rounded-lg ${day.date === today ? 'bg-primary/10 text-primary' : ''
-                        }`}
-                    >
-                      <p className="text-xs text-muted-foreground capitalize">{day.day}</p>
-                      <p className="text-lg font-bold">{day.dayNum}</p>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Planning Grid */}
-            <Card variant="glass">
-              <CardContent className="p-4 space-y-2">
-                {planningByVehicle.length > 0 ? (
-                  planningByVehicle.map(({ vehicle, driver }: any) => (
-                    <div key={vehicle.id} className="grid gap-2 py-2 border-b border-border/50 last:border-0 grid-cols-8">
-                      <div className="flex items-center gap-2">
-                        <div className="h-8 w-8 rounded-lg bg-secondary flex items-center justify-center">
-                          <Car className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{vehicle.immatriculation || vehicle.matricule}</p>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {vehicle.marque}
-                          </p>
-                        </div>
+          <div className="space-y-4 overflow-x-auto custom-scrollbar pb-4">
+            <div className="min-w-[1000px] space-y-4">
+              {/* Week Calendar Header */}
+              <Card variant="glass">
+                <CardContent className="p-4">
+                  <div className="grid gap-2 grid-cols-8">
+                    <div className="text-sm font-medium text-muted-foreground">Véhicule</div>
+                    {weekDays.map(day => (
+                      <div
+                        key={day.date}
+                        className={`text-center p-2 rounded-lg ${day.date === today ? 'bg-primary/10 text-primary' : ''
+                          }`}
+                      >
+                        <p className="text-xs text-muted-foreground capitalize">{day.day}</p>
+                        <p className="text-lg font-bold">{day.dayNum}</p>
                       </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
 
-                      {weekDays.map(day => {
-                        const dayPlannings = getPlanningsForDate(vehicle.id, day.date);
+              {/* Planning Grid */}
+              <Card variant="glass">
+                <CardContent className="p-4 space-y-2">
+                  {planningByVehicle.length > 0 ? (
+                    planningByVehicle.map(({ vehicle, driver }: any) => (
+                      <div key={vehicle.id} className="grid gap-2 py-2 border-b border-border/50 last:border-0 grid-cols-8">
+                        <div className="flex items-center gap-2">
+                          <div className="h-8 w-8 rounded-lg bg-secondary flex items-center justify-center">
+                            <Car className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">{vehicle.immatriculation || vehicle.matricule}</p>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {vehicle.marque}
+                            </p>
+                          </div>
+                        </div>
 
-                        return (
-                          <div
-                            key={day.date}
-                            onClick={() => handleCreateForDate(vehicle.id, day.date)}
-                            className="rounded-lg p-1.5 min-h-[70px] transition-all relative group flex flex-col gap-1.5 border border-dashed border-border/30 hover:bg-secondary/20 transition-colors cursor-pointer"
-                          >
-                            {dayPlannings.length > 0 ? (
-                              <div className="flex flex-col gap-1.5 w-full">
-                                {dayPlannings.map((planning: any) => {
-                                  const config = typeConfig[planning.type];
-                                  const Icon = config?.icon || Clock;
-                                  return (
-                                    <div
-                                      key={planning.id}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleEditClick(planning);
-                                      }}
-                                      className={cn(
-                                        "h-4 w-full rounded-md border text-[10px] flex items-center px-2 cursor-pointer transition-all hover:scale-[1.02] shadow-sm relative overflow-hidden text-white",
-                                        planning.status === 'acceptee' ? "bg-emerald-500 border-emerald-600" :
-                                          planning.status === 'en_attente' ? "bg-amber-500 border-amber-600" :
-                                            planning.status === 'rejetee' ? "bg-rose-500 border-rose-600" :
-                                              "bg-slate-500 border-slate-600"
-                                      )}
-                                      style={planning.status === 'en_attente' ? {
-                                        backgroundImage: 'linear-gradient(45deg, rgba(255,255,255,0.15) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.15) 50%, rgba(255,255,255,0.15) 75%, transparent 75%, transparent)',
-                                        backgroundSize: '10px 10px'
-                                      } : {}}
-                                      title={`
+                        {weekDays.map(day => {
+                          const dayPlannings = getPlanningsForDate(vehicle.id, day.date);
+
+                          return (
+                            <div
+                              key={day.date}
+                              onClick={() => handleCreateForDate(vehicle.id, day.date)}
+                              className="rounded-lg p-1.5 min-h-[70px] transition-all relative group flex flex-col gap-1.5 border border-dashed border-border/30 hover:bg-secondary/20 transition-colors cursor-pointer"
+                            >
+                              {dayPlannings.length > 0 ? (
+                                <div className="flex flex-col gap-1.5 w-full">
+                                  {dayPlannings.map((planning: any) => {
+                                    const config = typeConfig[planning.type];
+                                    const Icon = config?.icon || Clock;
+                                    return (
+                                      <div
+                                        key={planning.id}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleEditClick(planning);
+                                        }}
+                                        className={cn(
+                                          "h-4 w-full rounded-md border text-[10px] flex items-center px-2 cursor-pointer transition-all hover:scale-[1.02] shadow-sm relative overflow-hidden text-white",
+                                          planning.status === 'acceptee' ? "bg-emerald-500 border-emerald-600" :
+                                            planning.status === 'en_attente' ? "bg-amber-500 border-amber-600" :
+                                              planning.status === 'rejetee' ? "bg-rose-500 border-rose-600" :
+                                                "bg-slate-500 border-slate-600"
+                                        )}
+                                        style={planning.status === 'en_attente' ? {
+                                          backgroundImage: 'linear-gradient(45deg, rgba(255,255,255,0.15) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.15) 50%, rgba(255,255,255,0.15) 75%, transparent 75%, transparent)',
+                                          backgroundSize: '10px 10px'
+                                        } : {}}
+                                        title={`
 Type: ${config?.label}
 Statut: ${PLANNING_STATUS_LABELS[planning.status as PlanningStatus]}
 Véhicule: ${vehicle.marque} ${vehicle.modele}
@@ -888,41 +903,43 @@ Du: ${new Date(planning.dateDebut).toLocaleString(undefined, { dateStyle: 'short
 Au: ${new Date(planning.dateFin).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
 Desc: ${planning.description}
 `.trim()}
-                                    >
-                                      <div className="flex items-center gap-1.5 w-full overflow-hidden relative z-10">
-                                        <Icon className="h-2.5 w-2.5 shrink-0" />
-                                        {planning.status === 'acceptee' ? (
-                                          <Check className="h-2.5 w-2.5 shrink-0 text-white" />
-                                        ) : planning.status === 'en_attente' ? (
-                                          <Clock className="h-2.5 w-2.5 shrink-0 text-white animate-pulse" />
-                                        ) : planning.status === 'rejetee' ? (
-                                          <X className="h-2.5 w-2.5 shrink-0 text-red-200" />
-                                        ) : null}
-                                        <span className="font-bold truncate pointer-events-none uppercase text-[8px] tracking-tighter">
-                                          {planning.description || config?.label} {planning.conducteurId && `| ${drivers.find((d: any) => d.id === planning.conducteurId)?.prenom}`}
-                                        </span>
+                                      >
+                                        <div className="flex items-center gap-1.5 w-full overflow-hidden relative z-10">
+                                          <Icon className="h-2.5 w-2.5 shrink-0" />
+                                          {planning.status === 'acceptee' ? (
+                                            <Check className="h-2.5 w-2.5 shrink-0 text-white" />
+                                          ) : planning.status === 'en_attente' ? (
+                                            <Clock className="h-2.5 w-2.5 shrink-0 text-white animate-pulse" />
+                                          ) : planning.status === 'rejetee' ? (
+                                            <X className="h-2.5 w-2.5 shrink-0 text-red-200" />
+                                          ) : null}
+                                          <span className="font-bold truncate pointer-events-none uppercase text-[8px] tracking-tighter">
+                                            {planning.description || config?.label} {planning.conducteurId && `| ${drivers.find((d: any) => d.id === planning.conducteurId)?.prenom}`}
+                                          </span>
+                                        </div>
                                       </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="flex-1 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Plus className="h-4 w-4 text-muted-foreground/40" />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="flex-1 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <Plus className="h-4 w-4 text-muted-foreground/40" />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">
+                      Aucun résultat trouvé pour votre recherche.
                     </div>
-                  ))) : (
-                  <div className="text-center py-8 text-muted-foreground">
-                    Aucun résultat trouvé pour votre recherche.
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         )
       }
 
@@ -967,15 +984,15 @@ Desc: ${planning.description}
           {isViewMode && editingItem ? (
             <div className="flex flex-col h-full animate-in fade-in zoom-in-95 duration-200">
               {/* Header */}
-              <DialogHeader className="p-6 bg-gradient-to-r from-teal-600 to-blue-600 text-white rounded-t-lg">
+              <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
                 <div className="flex justify-between items-start">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <Badge className="bg-white/20 hover:bg-white/30 border-none text-white">
+                      <Badge className="bg-slate-200 dark:bg-zinc-800 border-none text-slate-900 dark:text-slate-100">
                         {(typeConfig[editingItem.type] || typeConfig['mission'])?.label || editingItem.type}
                       </Badge>
                       {editingItem.mission_reference && (
-                        <span className="text-xs font-mono opacity-80 flex items-center gap-1">
+                        <span className="text-xs font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1">
                           <Hash className="w-3 h-3" /> {editingItem.mission_reference}
                         </span>
                       )}
@@ -983,7 +1000,7 @@ Desc: ${planning.description}
                     <DialogTitle className="text-2xl font-bold">
                       {editingItem.titre || editingItem.description || "Détails de la réservation"}
                     </DialogTitle>
-                    <DialogDescription className="text-blue-100 opacity-80 mt-1">
+                    <DialogDescription className="text-slate-500 dark:text-slate-400 mt-1">
                       Consultez les informations complètes de cette planification.
                     </DialogDescription>
                   </div>
@@ -1123,8 +1140,21 @@ Desc: ${planning.description}
                     </div>
 
                     {/* Step Destinations */}
-                    {editingItem.trajet && editingItem.trajet.split(' --> ').length > 1 ? (
-                      editingItem.trajet.split(' --> ').slice(0, -1).map((step: string, i: number) => (
+                    {/* Step Destinations */}
+                    {(() => {
+                      if (!editingItem.trajet) return null;
+                      const steps = editingItem.trajet.split(' --> ');
+                      if (steps.length <= 1) return null;
+
+                      // Remove the start point from steps if it's the first element
+                      // And remove the last element (Destination finale) as it is shown separately
+                      const intermediateSteps = steps[0] === (editingItem.lieuDepart || "CAMPUS")
+                        ? steps.slice(1, -1)
+                        : steps.slice(0, -1);
+
+                      if (intermediateSteps.length === 0) return null;
+
+                      return intermediateSteps.map((step: string, i: number) => (
                         <div key={i} className="relative">
                           <div className="absolute -left-[2rem] top-2 w-[14px] h-[14px] rounded-full bg-teal-500 ring-2 ring-white dark:ring-zinc-900 z-10" />
                           <div>
@@ -1132,8 +1162,8 @@ Desc: ${planning.description}
                             <p className="font-bold text-slate-700 dark:text-slate-300">{step}</p>
                           </div>
                         </div>
-                      ))
-                    ) : null}
+                      ));
+                    })()}
 
                     {/* Final Destination */}
                     <div className="relative">
@@ -1238,10 +1268,10 @@ Desc: ${planning.description}
             </div>
           ) : (
             <>
-              <DialogHeader className="p-6 bg-gradient-to-r from-blue-600 to-purple-600 dark:from-blue-900 dark:to-purple-900 text-white rounded-t-lg">
+              <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
                 <DialogTitle className="text-xl font-bold flex flex-col gap-1">
                   <span>{editingItem ? 'Modifier la réservation' : 'Nouvelle réservation'}</span>
-                  <DialogDescription className="text-sm font-normal opacity-90 text-blue-100">
+                  <DialogDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
                     {editingItem ? 'Mettez à jour les détails de la réservation.' : 'Remplissez les informations pour créer une mission et sa réservation.'}
                   </DialogDescription>
                 </DialogTitle>
@@ -1563,7 +1593,7 @@ Desc: ${planning.description}
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </div >
   );
 };
 

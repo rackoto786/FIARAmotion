@@ -6,7 +6,7 @@ import { LucideIcon, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 interface StatsCardProps {
   title: string;
   value: string | number;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   icon: LucideIcon;
   trend?: {
     value: number;

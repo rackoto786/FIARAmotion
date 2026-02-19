@@ -37,6 +37,8 @@ def planning_to_dict(p: Planning) -> dict:
     if p.mission:
         m = p.mission
         d.update({
+            "vehiculeId": m.vehicule_id,
+            "conducteurId": m.conducteur_id,
             "missionnaire": m.missionnaire,
             "lieuDepart": m.lieu_depart,
             "lieuDestination": m.lieu_destination,

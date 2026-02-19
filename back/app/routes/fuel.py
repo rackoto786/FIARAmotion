@@ -354,27 +354,13 @@ def create_fuel_entry():
         # Update vehicle mileage and check for alerts
         vehicle = Vehicle.query.get(entry.vehicule_id)
         if vehicle:
-            # Update vehicle mileage only if the new mileage is greater to prevent rollback
+            # Update vehicle mileage checking
             if entry.actuel_km > (vehicle.kilometrage_actuel or 0):
                 vehicle.kilometrage_actuel = entry.actuel_km
             
-            # Check Oil Change Alert
-            vid_interval = vehicle.vidange_interval_km if vehicle.vidange_interval_km is not None else 0
-            last_vidange = vehicle.last_vidange_km if vehicle.last_vidange_km is not None else 0
-            
-            if not vehicle.vidange_alert_sent and vid_interval > 0:
-                if vehicle.kilometrage_actuel >= (last_vidange + vid_interval):
-                    if send_mileage_limit_alert(vehicle, 'vidange', vehicle.kilometrage_actuel, vid_interval):
-                        vehicle.vidange_alert_sent = True
-            
-            # Check Filter Change Alert
-            filt_interval = vehicle.filtre_interval_km if vehicle.filtre_interval_km is not None else 0
-            last_filtre = vehicle.last_filtre_km if vehicle.last_filtre_km is not None else 0
-
-            if not vehicle.filtre_alert_sent and filt_interval > 0:
-                if vehicle.kilometrage_actuel >= (last_filtre + filt_interval):
-                    if send_mileage_limit_alert(vehicle, 'filtre', vehicle.kilometrage_actuel, filt_interval):
-                        vehicle.filtre_alert_sent = True
+            # Check All Maintenance Alerts (Unified)
+            from ..utils.maintenance_utils import check_all_maintenance_alerts
+            check_all_maintenance_alerts(vehicle)
             
             # Anomaly Detection: Purchase Quantity > Tank Capacity
             if entry.quantite_achetee > (vehicle.capacite_reservoir or 0):

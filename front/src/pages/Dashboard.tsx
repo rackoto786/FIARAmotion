@@ -129,7 +129,18 @@ const Dashboard: React.FC = () => {
           <StatsCard
             title="Véhicules"
             value={stats.totalVehicules}
-            subtitle={`${stats.vehiculesEnService} en service`}
+            subtitle={
+              <div className="flex flex-col gap-0.5 mt-1">
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <span>{stats.totalVoitures || 0} Voitures</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                  <span>{stats.totalMotos || 0} Motos</span>
+                </div>
+              </div>
+            }
             icon={Car}
             variant="primary"
           />
@@ -285,39 +296,58 @@ const OnlineUsersCard: React.FC = () => {
       const res = await apiClient.get<any[]>('/users');
       return res.data;
     },
-    refetchInterval: 60000,
+    refetchInterval: 30000, // Refresh every 30 seconds
   });
 
   const onlineUsers = (users || []).filter((u: any) => u.isOnline);
+  const offlineUsers = (users || []).filter((u: any) => !u.isOnline);
+  const allUsers = [...onlineUsers, ...offlineUsers]; // Online first
 
   return (
     <Card variant="glass" className="border-primary/5 overflow-hidden animate-slide-up">
       <CardHeader className="border-b border-primary/5 bg-primary/5 pb-4">
         <CardTitle className="text-sm font-bold flex items-center gap-2">
           <div className="p-1 rounded-lg bg-primary/20">
-            <Clock className="h-4 w-4 text-primary" />
+            <Users className="h-4 w-4 text-primary" />
           </div>
-          Utilisateurs en ligne
-          <Badge className="ml-auto h-5 px-2 text-[10px]">{onlineUsers.length}</Badge>
+          Utilisateurs
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse inline-block" />
+            <Badge className="h-5 px-2 text-[10px] bg-green-500/20 text-green-600 border-green-500/30">
+              {onlineUsers.length} en ligne
+            </Badge>
+          </div>
         </CardTitle>
       </CardHeader>
       <CardContent className="p-3">
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Chargement...</div>
-        ) : onlineUsers.length === 0 ? (
-          <div className="text-sm text-muted-foreground">Aucun utilisateur en ligne.</div>
+        ) : allUsers.length === 0 ? (
+          <div className="text-sm text-muted-foreground">Aucun utilisateur.</div>
         ) : (
-          <div className="space-y-2">
-            {onlineUsers.slice(0, 6).map((u: any) => (
+          <div className="space-y-1">
+            {allUsers.slice(0, 8).map((u: any) => (
               <div key={u.id} className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/30 transition-colors">
-                <div className="h-8 w-8 rounded-full bg-muted/50 flex items-center justify-center text-sm font-bold">
-                  {u.name ? u.name.split(' ').map((n: string) => n[0]).join('') : '?'}
+                <div className="relative">
+                  <div className="h-8 w-8 rounded-full bg-muted/50 flex items-center justify-center text-sm font-bold">
+                    {u.name ? u.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2) : '?'}
+                  </div>
+                  {/* Online indicator dot */}
+                  <span
+                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-background ${u.isOnline ? 'bg-green-500' : 'bg-gray-400'
+                      }`}
+                  />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-medium truncate">{u.name}</div>
-                  <div className="text-xs text-muted-foreground">Actif {format(new Date(u.lastLogin), 'dd/MM/yyyy HH:mm', { locale: fr })}</div>
+                  <div className="font-medium truncate text-sm">{u.name}</div>
+                  <div className="text-[10px] text-muted-foreground capitalize">{u.role}</div>
                 </div>
-                <Badge variant="success" className="h-6">En ligne</Badge>
+                <Badge
+                  variant={u.isOnline ? 'success' : 'secondary'}
+                  className="h-5 px-1.5 text-[10px] shrink-0"
+                >
+                  {u.isOnline ? 'En ligne' : 'Hors ligne'}
+                </Badge>
               </div>
             ))}
           </div>

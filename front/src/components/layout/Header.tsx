@@ -107,30 +107,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuToggle }) => {
             </Button>
           )}
 
-          {/* Role Switcher (for demo) */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="hidden sm:flex gap-2">
-                <span className="text-xs text-muted-foreground">Rôle:</span>
-                <Badge variant="glow" className="text-xs">
-                  {user ? ROLE_LABELS[user.role] : ''}
-                </Badge>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>Changer de rôle (démo)</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {roles.map(role => (
-                <DropdownMenuItem
-                  key={role}
-                  onClick={() => switchRole(role)}
-                  className={user?.role === role ? 'bg-accent' : ''}
-                >
-                  {ROLE_LABELS[role]}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+
 
           {/* Notifications */}
           <DropdownMenu>

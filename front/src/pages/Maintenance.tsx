@@ -37,6 +37,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { formatDateFr, cn } from '@/lib/utils';
 import { ImageUpload } from '@/components/common/ImageUpload';
 import { StatsCard } from '@/components/dashboard/StatsCard';
@@ -66,6 +67,7 @@ const Maintenance: React.FC = () => {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const { permissions, user } = useAuth();
+  const { confirm } = useConfirm();
   const [selectedMaintenance, setSelectedMaintenance] = useState<MaintenanceType | null>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -566,7 +568,13 @@ const Maintenance: React.FC = () => {
                 <DropdownMenuItem
                   className="text-destructive"
                   onClick={async () => {
-                    if (window.confirm("Supprimer cette maintenance ?")) {
+                    const confirmed = await confirm({
+                      title: "Supprimer la maintenance",
+                      description: "Êtes-vous sûr de vouloir supprimer cette maintenance ? Cette action est irréversible.",
+                      confirmText: "Supprimer",
+                      variant: "destructive"
+                    });
+                    if (confirmed) {
                       try {
                         await apiClient.delete(`/maintenance/${maintenance.id}`);
                         queryClient.invalidateQueries({ queryKey: ['maintenances'] });
@@ -819,8 +827,12 @@ const Maintenance: React.FC = () => {
           <div className="bg-slate-50/50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50 flex items-center gap-2.5">
             <div className="text-purple-400 dark:text-purple-300 font-bold text-sm">Ar</div>
             <div className="flex flex-col">
-              <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400">Coût estimé</span>
-              <p className="text-[16px] font-extrabold text-[#8b5cf6] dark:text-purple-400">{maintenance.cout || 0} Ar</p>
+              <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400">
+                {maintenance.cout ? "Coût réel" : "Coût estimé"}
+              </span>
+              <p className="text-[16px] font-extrabold text-[#8b5cf6] dark:text-purple-400">
+                {(maintenance.cout || maintenance.coutEstime || 0).toLocaleString()} Ar
+              </p>
             </div>
           </div>
 
@@ -1318,27 +1330,19 @@ const Maintenance: React.FC = () => {
       >
         <DialogContent className="max-w-xl p-0 overflow-hidden rounded-2xl border-none shadow-2xl">
           <DialogHeader className="p-0 space-y-0">
-            {/* Custom Header with Gradient */}
-            <div className="bg-gradient-to-r from-purple-500 via-pink-500 to-pink-600 p-6 text-white relative">
+            {/* Custom Header with Light Gray Background */}
+            <div className="bg-slate-100 dark:bg-slate-800 p-6 text-slate-900 dark:text-slate-100 relative border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                  <Sparkles className="h-6 w-6" />
+                <div className="p-2 bg-white dark:bg-slate-700 rounded-lg shadow-sm border border-slate-200 dark:border-slate-600">
+                  <Sparkles className="h-6 w-6 text-purple-600 dark:text-purple-400" />
                 </div>
                 <div>
-                  <DialogTitle className="text-xl font-bold text-white">
+                  <DialogTitle className="text-xl font-bold text-slate-900 dark:text-slate-100">
                     {editingMaintenance ? 'Modifier une maintenance' : 'Nouvel entretien'}
                   </DialogTitle>
-                  <DialogDescription className="text-white/80 text-sm">Renseignez les détails de l'intervention</DialogDescription>
+                  <DialogDescription className="text-slate-500 dark:text-slate-400 text-sm">Renseignez les détails de l'intervention</DialogDescription>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-4 top-4 text-white hover:bg-white/20 rounded-full"
-                onClick={() => setIsEditOpen(false)}
-              >
-                <X className="h-5 w-5" />
-              </Button>
             </div>
           </DialogHeader>
 

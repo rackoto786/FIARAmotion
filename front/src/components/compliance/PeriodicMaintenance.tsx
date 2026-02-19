@@ -214,24 +214,28 @@ export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicl
                                         <div className="grid grid-cols-2 gap-3 pt-2">
                                             <div className="space-y-1.5">
                                                 <Label className="text-xs text-muted-foreground">Intervalle (km)</Label>
-                                                <div className="relative">
-                                                    <Input
-                                                        type="number"
-                                                        className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
-                                                        value={interval || ''}
-                                                        onChange={(e) => handleChange(`${item.key}_interval_km`, e.target.value)}
-                                                    />
-                                                </div>
+                                                <Input
+                                                    type="number"
+                                                    className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
+                                                    value={interval || ''}
+                                                    onChange={(e) => handleChange(`${item.key}_interval_km`, e.target.value)}
+                                                />
                                             </div>
                                             <div className="space-y-1.5">
                                                 <Label className="text-xs text-muted-foreground">Dernière à (km)</Label>
-                                                <div className="relative">
-                                                    <Input
-                                                        type="number"
-                                                        className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
-                                                        value={lastKm || ''}
-                                                        onChange={(e) => handleChange(`last_${item.key}_km`, e.target.value)}
-                                                    />
+                                                <Input
+                                                    type="number"
+                                                    className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
+                                                    value={lastKm || ''}
+                                                    onChange={(e) => handleChange(`last_${item.key}_km`, e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="col-span-2 pt-2 border-t border-dashed border-primary/10 mt-2">
+                                                <div className="flex justify-between items-center bg-primary/5 p-2 rounded-lg">
+                                                    <Label className="text-xs font-medium text-muted-foreground">Prochaine Échéance</Label>
+                                                    <span className="font-mono text-sm font-bold text-primary">
+                                                        {nextDue > 0 ? `${nextDue.toLocaleString()} km` : '-'}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>

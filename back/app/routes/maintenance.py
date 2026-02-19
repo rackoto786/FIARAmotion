@@ -279,15 +279,7 @@ def update_maintenance(maintenance_id: str):
                 link="/maintenance"
             )
             
-            # Reset mileage alerts if it's a vidange or filtre and status is 'accepte'
-            if m.statut == 'accepte':
-                if m.type == 'vidange':
-                    vehicle.last_vidange_km = vehicle.kilometrage_actuel
-                    vehicle.vidange_alert_sent = False
-                elif m.type == 'filtre':
-                    vehicle.last_filtre_km = vehicle.kilometrage_actuel
-                    vehicle.filtre_alert_sent = False
-                db.session.commit()
+            db.session.commit()
 
         from ..utils import log_action
         log_action(action="Modification", entite="Maintenance", entite_id=m.id, details=f"Mise à jour entretien {m.type} pour {vehicle.immatriculation}")

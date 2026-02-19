@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import carImage from '@/assets/navara-car.png';
 import ceresLogo from '@/assets/ceres-logo.png';
 import promesLogo from '@/assets/promes-logo.png';
-import { User, Lock, CreditCard, Mail } from 'lucide-react';
+import { User, Lock, CreditCard, Mail, Shield, Fingerprint, Eye, ArrowRight, HelpCircle } from 'lucide-react';
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
@@ -40,531 +40,632 @@ const Register: React.FC = () => {
   };
 
   return (
-    <div className="green-login-root">
-      {/* Top Logos */}
-      <div className="top-logos">
-        <div className="logo-card">
-          <img src={ceresLogo} alt="Programme CERES" className="ceres-logo" />
-        </div>
-        <div className="logo-card promes-logo-card">
-          <img src={promesLogo} alt="Association PROMES" className="promes-logo-img" />
-        </div>
-      </div>
-
-      {/* Main Content Container */}
-      <div className="green-content-wrapper">
-        {/* Left Section - Welcome */}
-        <div className="welcome-section">
-          <h1 className="welcome-title">Bienvenue sur FIARAmotion</h1>
-          <p className="welcome-subtitle">
-            <em>L'application dédiée à la gestion de votre parc roulant.</em>
-          </p>
-
-          <div className="welcome-description">
-            <p>Créez votre compte pour <strong>commencer à gérer vos véhicules et motos</strong></p>
+    <div className="portal-root">
+      {/* Top Navigation / Logos */}
+      <header className="portal-header">
+        <div className="portal-logo-container">
+          <div className="portal-icon-box">
+            <Shield className="portal-shield-icon" />
           </div>
-
-          <button className="learn-more-button" onClick={() => navigate('/login')}>
-            Déjà membre ? Se connecter
-          </button>
-
-          {/* Carousel Dots */}
-          <div className="carousel-dots">
-            <span className="carousel-dot"></span>
-            <span className="carousel-dot active"></span>
-            <span className="carousel-dot"></span>
-            <span className="carousel-dot"></span>
-            <span className="carousel-dot"></span>
-          </div>
-
-          {/* Footer */}
-          <div className="creator-footer">
-            Créé par narindra807@gmail.com
+          <div className="portal-brand">
+            <span className="brand-main">CERES</span>
+            <span className="brand-sub">SYSTEMS</span>
           </div>
         </div>
+      </header>
 
-        {/* Right Section - Register Card */}
-        <div className="login-card-container">
-          <div className="pink-login-card register-card">
-            <h2 className="login-card-title">Inscription</h2>
+      <main className="portal-container animate-fade-in">
+        {/* Left Side: Hero / Status */}
+        <section className="portal-hero animate-slide-up">
+          <div className="hero-status-badge">
+            <span className="status-dot"></span>
+            INITIALIZING NEW OPERATOR
+          </div>
+
+          <div className="hero-image-container">
+            <div className="hero-logo-promes">
+              <div className="hero-logo-box">
+                <img src={promesLogo} alt="PROMES" className="hero-logo" />
+              </div>
+            </div>
+            <div className="hero-logo-ceres">
+              <div className="hero-logo-box">
+                <img src={ceresLogo} alt="CERES" className="hero-logo" />
+              </div>
+            </div>
+            <img src={carImage} alt="Navara" className="hero-bg-image" />
+            <div className="hero-overlay-content">
+              <h1 className="hero-title" style={{ fontSize: '40px', maxWidth: '600px' }}>
+                “Créez votre compte et prenez le volant de votre gestion de flottes”
+              </h1>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Side: Register Form */}
+        <section className="portal-access animate-slide-up delay-1">
+          <div className="access-card">
+            <div className="access-header">
+              <div className="access-label">
+                <span className="label-line"></span>
+                CRÉATION DE COMPTE
+              </div>
+              <h2 className="access-title">REJOINDRE.</h2>
+              <p className="access-subtitle">Enregistrez un nouvel accès administrateur</p>
+            </div>
 
             {error && (
-              <div className="login-error-alert">
+              <div className="portal-alert error animate-shake">
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="login-card-form">
-              <div className="input-group">
-                <input
-                  type="text"
-                  placeholder="Nom complet"
-                  className="pink-input"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                />
-                <User className="input-icon-lucide" />
+            <form onSubmit={handleSubmit} className="access-form">
+              <div className="portal-input-group animate-fade-in delay-2">
+                <label className="portal-label">NOM COMPLET</label>
+                <div className="portal-input-wrapper">
+                  <input
+                    type="text"
+                    placeholder="Votre nom complet"
+                    className="portal-input"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  />
+                  <User className="portal-input-icon" />
+                </div>
               </div>
 
-              <div className="input-group">
-                <input
-                  type="text"
-                  placeholder="Matricule"
-                  className="pink-input"
-                  value={formData.matricule}
-                  onChange={(e) => setFormData({ ...formData, matricule: e.target.value })}
-                />
-                <CreditCard className="input-icon-lucide" />
+              <div className="portal-input-group animate-fade-in delay-3">
+                <label className="portal-label">MATRICULE</label>
+                <div className="portal-input-wrapper">
+                  <input
+                    type="text"
+                    placeholder="Numéro de matricule"
+                    className="portal-input"
+                    value={formData.matricule}
+                    onChange={(e) => setFormData({ ...formData, matricule: e.target.value })}
+                  />
+                  <Fingerprint className="portal-input-icon" />
+                </div>
               </div>
 
-              <div className="input-group">
-                <input
-                  type="email"
-                  placeholder="Email"
-                  className="pink-input"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                />
-                <Mail className="input-icon-lucide" />
+              <div className="portal-input-group animate-fade-in delay-4">
+                <label className="portal-label">ADRESSE EMAIL</label>
+                <div className="portal-input-wrapper">
+                  <input
+                    type="email"
+                    placeholder="email@domaine.com"
+                    className="portal-input"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  />
+                  <Mail className="portal-input-icon" />
+                </div>
               </div>
 
-              <div className="input-group">
-                <input
-                  type="password"
-                  placeholder="Mot de passe"
-                  className="pink-input"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                />
-                <Lock className="input-icon-lucide" />
+              <div className="portal-input-group animate-fade-in delay-5">
+                <label className="portal-label">MOT DE PASSE</label>
+                <div className="portal-input-wrapper">
+                  <input
+                    type="password"
+                    placeholder="••••••••"
+                    className="portal-input"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  />
+                  <Eye className="portal-input-icon" />
+                </div>
               </div>
 
               <button
                 type="submit"
-                className="pink-login-btn"
+                className="portal-submit-btn animate-fade-in delay-6"
                 disabled={isLoading}
               >
-                {isLoading ? 'Inscription...' : 'Créer mon compte'}
+                <span>{isLoading ? 'INSCRIPTION...' : 'CRÉER MON ACCÈS'}</span>
+                <ArrowRight className="btn-arrow" />
               </button>
             </form>
 
-            <div className="login-footer-links">
-              <Link to="/login" className="footer-link center-link">
+            <div className="access-footer animate-fade-in delay-7">
+              <div className="carousel-dots">
+                <span className="dot active"></span>
+                <span className="dot"></span>
+                <span className="dot"></span>
+                <span className="dot"></span>
+              </div>
+              <button className="register-redirect" onClick={() => navigate('/login')}>
                 Vous avez déjà un compte ? Se connecter
-              </Link>
+              </button>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Car Background Image */}
-      <div className="car-background">
-        <img src={carImage} alt="Navara" className="car-image" />
-      </div>
+        </section>
+      </main>
 
       <style>{`
-        .green-login-root {
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+          --portal-bg: #050a0a;
+          --portal-card: #0a1212;
+          --portal-accent: #00f29f;
+          --portal-text: #ffffff;
+          --portal-gray: #64748b;
+          --portal-border: #1a2525;
+        }
+
+        .portal-root {
           min-height: 100vh;
-          background-color: #f0f0f0;
-          background-image: url(${carImage});
-          background-size: cover;
-          background-position: center;
-          background-repeat: no-repeat;
-          background-attachment: fixed;
-          position: relative;
-          overflow: hidden;
-          font-family: 'Arial', sans-serif;
+          background-color: var(--portal-bg);
+          color: var(--portal-text);
+          font-family: 'Inter', sans-serif;
+          display: flex;
+          flex-direction: column;
+          overflow-x: hidden;
         }
 
-        /* Dark overlay for better contrast */
-        .green-login-root::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: rgba(0, 0, 0, 0.35);
-          z-index: 1;
-        }
-
-        /* Top Logos */
-        .top-logos {
-          position: absolute;
-          top: 20px;
-          left: 0;
-          right: 0;
+        /* Header Styles */
+        .portal-header {
           display: flex;
           justify-content: space-between;
-          padding: 0 40px;
+          align-items: center;
+          padding: 24px 48px;
           z-index: 100;
         }
 
-        .logo-card {
-          background: white;
-          border-radius: 16px;
-          padding: 15px 25px;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        }
-
-        .ceres-logo {
-          height: 60px;
-          object-fit: contain;
-        }
-
-        .promes-logo-card {
-           padding: 10px 20px;
-        }
-
-        .promes-logo-img {
-          height: 60px;
-          object-fit: contain;
-        }
-
-        /* Main Content */
-        .green-content-wrapper {
-          position: relative;
-          z-index: 10;
-          min-height: 100vh;
+        .portal-logo-container {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          padding: 120px 60px 60px;
-          gap: 60px;
+          gap: 16px;
         }
 
-        /* Welcome Section */
-        .welcome-section {
-          flex: 1;
-          max-width: 500px;
-          color: #fff;
-          position: relative;
-          z-index: 10;
-          text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+        .portal-icon-box {
+          background: rgba(0, 242, 159, 0.1);
+          padding: 10px;
+          border-radius: 12px;
+          border: 1px solid rgba(0, 242, 159, 0.2);
         }
 
-        .welcome-title {
-          font-size: 42px;
-          font-weight: bold;
-          margin-bottom: 16px;
-          line-height: 1.2;
+        .portal-shield-icon {
+          color: var(--portal-accent);
+          width: 24px;
+          height: 24px;
         }
 
-        .welcome-subtitle {
-          font-size: 18px;
-          font-style: italic;
-          margin-bottom: 32px;
-          line-height: 1.5;
+        .portal-brand {
+          display: flex;
+          flex-direction: column;
+          font-family: 'Outfit', sans-serif;
+          letter-spacing: 2px;
         }
 
-        .welcome-description {
-          margin-bottom: 40px;
+        .brand-main {
+          font-size: 20px;
+          font-weight: 800;
         }
 
-        .welcome-description p {
-          font-size: 16px;
-          line-height: 1.6;
-        }
-
-        .learn-more-button {
-          background: white;
-          color: #43B02A;
-          border: 2px solid white;
-          padding: 12px 32px;
-          border-radius: 25px;
-          font-weight: bold;
+        .brand-sub {
           font-size: 14px;
-          cursor: pointer;
-          transition: all 0.3s ease;
-          margin-bottom: 40px;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+          font-weight: 500;
+          color: var(--portal-accent);
+          opacity: 0.8;
+          margin-top: -4px;
         }
 
-        .learn-more-button:hover {
-          background: #43B02A;
-          color: white;
+        /* Main Container */
+        .portal-container {
+          flex: 1;
+          display: grid;
+          grid-template-columns: 1fr 480px;
+          padding: 0 48px 48px;
+          gap: 48px;
+          max-width: 1600px;
+          margin: 0 auto;
+          width: 100%;
+        }
+
+        /* Hero Section */
+        .portal-hero {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
+
+        .hero-status-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          background: rgba(255, 255, 255, 0.05);
+          padding: 8px 16px;
+          border-radius: 40px;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 1px;
+          width: fit-content;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .status-dot {
+          width: 6px;
+          height: 6px;
+          background: var(--portal-accent);
+          border-radius: 50%;
+          box-shadow: 0 0 10px var(--portal-accent);
+          animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+          0% { opacity: 0.4; }
+          50% { opacity: 1; }
+          100% { opacity: 0.4; }
+        }
+
+        .hero-image-container {
+          flex: 1;
+          position: relative;
+          border-radius: 40px;
+          overflow: hidden;
+          background: #000;
+          border: 1px solid var(--portal-border);
+        }
+
+        .hero-logo-promes {
+          position: absolute;
+          top: 32px;
+          left: 32px;
+          z-index: 20;
+        }
+
+        .hero-logo-ceres {
+          position: absolute;
+          top: 32px;
+          right: 32px;
+          z-index: 20;
+        }
+
+        .hero-logo-box {
+          background: white;
+          padding: 16px 24px;
+          border-radius: 20px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+          transition: all 0.3s ease;
+        }
+
+        .hero-logo-box:hover {
           transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+        }
+
+        .hero-logo {
+          height: 85px;
+          object-fit: contain;
+        }
+
+        .hero-bg-image {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          opacity: 0.5;
+        }
+
+        .hero-overlay-content {
+          position: absolute;
+          bottom: 48px;
+          left: 48px;
+          z-index: 10;
+        }
+
+        .hero-title {
+          font-family: 'Outfit', sans-serif;
+          font-size: 64px;
+          font-weight: 800;
+          line-height: 1;
+          margin-bottom: 32px;
+        }
+
+        .accent-text {
+          color: var(--portal-accent);
+        }
+
+        .hero-stats {
+          display: flex;
+          gap: 48px;
+        }
+
+        .stat-item {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .stat-label {
+          font-size: 12px;
+          color: var(--portal-accent);
+          font-weight: 700;
+          letter-spacing: 1px;
+        }
+
+        .stat-value {
+          font-size: 18px;
+          font-weight: 700;
+          letter-spacing: 1px;
+        }
+
+        /* Access Card Section */
+        .portal-access {
+          display: flex;
+          align-items: center;
+        }
+
+        .access-card {
+          background: var(--portal-card);
+          border-radius: 40px;
+          padding: 64px;
+          width: 100%;
+          border: 1px solid var(--portal-border);
+          position: relative;
+        }
+
+        .access-header {
+          margin-bottom: 48px;
+        }
+
+        .access-label {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--portal-accent);
+          letter-spacing: 2px;
+          margin-bottom: 16px;
+        }
+
+        .label-line {
+          width: 24px;
+          height: 2px;
+          background: var(--portal-accent);
+        }
+
+        .access-title {
+          font-family: 'Outfit', sans-serif;
+          font-size: 48px;
+          font-weight: 800;
+          margin-bottom: 8px;
+        }
+
+        .access-subtitle {
+          color: var(--portal-gray);
+          font-size: 16px;
+        }
+
+        /* Form Styles */
+        .access-form {
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
+
+        .portal-input-group {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          border-bottom: 2px solid var(--portal-border);
+          padding-bottom: 8px;
+          transition: all 0.3s ease;
+        }
+
+        .portal-input-group:focus-within {
+          border-bottom-color: var(--portal-accent);
+        }
+
+        .portal-label {
+          font-size: 11px;
+          font-weight: 700;
+          color: var(--portal-gray);
+          letter-spacing: 1px;
+        }
+
+        .portal-input-wrapper {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .portal-input {
+          flex: 1;
+          background: transparent;
+          border: none;
+          color: white;
+          font-size: 16px;
+          font-weight: 600;
+          outline: none;
+          padding: 2px 0;
+        }
+
+        .portal-input:focus {
+          outline: none;
+          box-shadow: none;
+        }
+
+        .portal-input::placeholder {
+          color: #2a3535;
+        }
+
+        .portal-input-icon {
+          width: 18px;
+          height: 18px;
+          color: var(--portal-gray);
+          opacity: 0.5;
+        }
+
+        .portal-input-group:focus-within .portal-input-icon {
+          color: var(--portal-accent);
+          opacity: 1;
+        }
+
+        .portal-submit-btn {
+          margin-top: 24px;
+          background: white;
+          color: black;
+          border: none;
+          padding: 20px;
+          border-radius: 20px;
+          font-weight: 800;
+          font-size: 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          cursor: pointer;
+          transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+          font-family: 'Outfit', sans-serif;
+        }
+
+        .portal-submit-btn:hover:not(:disabled) {
+          transform: scale(1.02);
+          box-shadow: 0 0 30px rgba(0, 242, 159, 0.3);
+          background: var(--portal-accent);
+        }
+
+        .portal-submit-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .btn-arrow {
+          width: 24px;
+          height: 24px;
+        }
+
+        /* Footer / Carousel */
+        .access-footer {
+          margin-top: 32px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 20px;
         }
 
         .carousel-dots {
           display: flex;
-          gap: 10px;
-          margin-bottom: 80px;
+          gap: 12px;
         }
 
-        .carousel-dot {
-          width: 12px;
-          height: 12px;
+        .dot {
+          width: 6px;
+          height: 6px;
+          background: var(--portal-border);
           border-radius: 50%;
-          background: rgba(255, 255, 255, 0.5);
-          border: 2px solid rgba(255, 255, 255, 0.8);
-          cursor: pointer;
-          transition: all 0.3s ease;
         }
 
-        .carousel-dot.active {
-          background: white;
-          width: 14px;
-          height: 14px;
+        .dot.active {
+          background: var(--portal-accent);
+          box-shadow: 0 0 10px var(--portal-accent);
         }
 
-        .creator-footer {
-          font-size: 14px;
-          color: rgba(255, 255, 255, 0.9);
-        }
-
-        /* Register Card with Neon Cyberpunk Design */
-        .login-card-container {
-          flex: 0 0 auto;
-          position: relative;
-          z-index: 10;
-        }
-
-        .pink-login-card {
-          background: linear-gradient(145deg, #1a1a1a 0%, #2d2d2d 100%);
-          border-radius: 24px;
-          padding: 50px 45px;
-          width: 380px;
-          position: relative;
-          overflow: hidden;
-        }
-
-        /* Gradient border effect */
-        .pink-login-card::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          border-radius: 24px;
-          padding: 3px;
-          background: linear-gradient(135deg, #00f5ff 0%, #ff00ff 100%);
-          -webkit-mask: 
-            linear-gradient(#fff 0 0) content-box, 
-            linear-gradient(#fff 0 0);
-          -webkit-mask-composite: xor;
-          mask-composite: exclude;
-          pointer-events: none;
-        }
-
-        /* Accent borders on corners */
-        .pink-login-card::after {
-          content: '';
-          position: absolute;
-          top: -2px;
-          right: -2px;
-          width: 150px;
-          height: 150px;
-          background: radial-gradient(circle at top right, rgba(0, 245, 255, 0.3) 0%, transparent 70%);
-          border-radius: 24px;
-          pointer-events: none;
-        }
-
-        .register-card {
-          width: 420px;
-          padding: 45px 40px;
-        }
-
-        .login-card-title {
-          font-size: 36px;
-          font-weight: 600;
-          color: #00f5ff;
-          text-align: left;
-          margin-bottom: 35px;
-          text-shadow: 
-            0 0 10px rgba(0, 245, 255, 0.5),
-            0 0 20px rgba(0, 245, 255, 0.3);
-          position: relative;
-          z-index: 1;
-        }
-
-        .login-error-alert {
-          background: rgba(255, 0, 100, 0.1);
-          border: 2px solid rgba(255, 0, 100, 0.5);
-          color: #ff0064;
-          padding: 12px;
-          border-radius: 12px;
-          margin-bottom: 20px;
-          font-size: 13px;
-          text-align: center;
-          font-weight: 600;
-        }
-
-        .login-card-form {
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-          position: relative;
-          z-index: 1;
-        }
-
-        .input-group {
-          position: relative;
-        }
-
-        .input-group label {
-          display: block;
-          color: #a0a0a0;
-          font-size: 14px;
-          margin-bottom: 8px;
-          font-weight: 400;
-        }
-
-        /* Modern Dark Input Fields */
-        .pink-input {
-          width: 100%;
-          background: #3a3a3a;
-          border: 1px solid #4a4a4a;
-          border-radius: 12px;
-          padding: 14px 40px 14px 16px;
-          color: #ffffff;
-          font-size: 15px;
-          outline: none;
-          transition: all 0.3s ease;
-        }
-
-        .pink-input::placeholder {
-          color: #666;
-        }
-
-        .pink-input:focus {
-          background: #444;
-          border-color: #00f5ff;
-          box-shadow: 0 0 8px rgba(0, 245, 255, 0.3);
-        }
-
-        .input-icon-lucide {
-          position: absolute;
-          right: 14px;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 20px;
-          height: 20px;
-          color: #00f5ff;
-          opacity: 0.8;
-          filter: drop-shadow(0 0 5px rgba(0, 245, 255, 0.4));
-          pointer-events: none;
-        }
-
-        /* Neon Cyan Button with Glow */
-        .pink-login-btn {
-          background: linear-gradient(135deg, #00f5ff 0%, #00d4ff 100%);
-          color: #000;
+        .register-redirect {
+          background: transparent;
           border: none;
-          padding: 16px 28px;
-          border-radius: 12px;
-          font-weight: 700;
-          font-size: 15px;
+          color: var(--portal-gray);
+          font-size: 14px;
           cursor: pointer;
-          transition: all 0.3s ease;
-          margin-top: 12px;
-          width: 100%;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          box-shadow: 
-            0 0 20px rgba(0, 245, 255, 0.5),
-            0 4px 15px rgba(0, 0, 0, 0.3);
-        }
-
-        .pink-login-btn:hover:not(:disabled) {
-          background: linear-gradient(135deg, #00d4ff 0%, #00f5ff 100%);
-          transform: translateY(-2px);
-          box-shadow: 
-            0 0 30px rgba(0, 245, 255, 0.7),
-            0 6px 20px rgba(0, 0, 0, 0.4);
-        }
-
-        .pink-login-btn:active:not(:disabled) {
-          transform: translateY(0);
-          box-shadow: 
-            0 0 15px rgba(0, 245, 255, 0.4),
-            0 2px 10px rgba(0, 0, 0, 0.3);
-        }
-
-        .pink-login-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .login-footer-links {
-          display: flex;
-          justify-content: center;
-          margin-top: 20px;
-        }
-
-        .footer-link {
-          color: #a0a0a0;
-          font-size: 13px;
-          text-decoration: none;
-          transition: all 0.3s ease;
-        }
-
-        .footer-link span {
-          color: #ff00ff;
-          font-weight: 600;
-        }
-
-        .footer-link:hover {
-          color: #fff;
-        }
-
-        .footer-link:hover span {
-          color: #ff66ff;
           text-decoration: underline;
         }
 
-        .center-link {
+        .register-redirect:hover {
+          color: white;
+        }
+
+        /* Alerts */
+        .portal-alert {
+          padding: 14px;
+          border-radius: 12px;
+          font-size: 13px;
+          font-weight: 600;
+          margin-bottom: 20px;
           text-align: center;
         }
 
-        /* Car Background - Hidden since we use it as main background */
-        .car-background {
-          display: none;
+        .portal-alert.error {
+          background: rgba(255, 50, 50, 0.1);
+          color: #ff5050;
+          border: 1px solid rgba(255, 50, 50, 0.2);
         }
 
-        .car-image {
-          display: none;
+        /* Animations */
+        .animate-fade-in {
+          animation: fadeIn 0.8s ease-out forwards;
+        }
+
+        .animate-slide-up {
+          opacity: 0;
+          animation: slideUp 0.8s cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
+        }
+
+        .animate-shake {
+          animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        .delay-1 { animation-delay: 0.1s; }
+        .delay-2 { animation-delay: 0.2s; }
+        .delay-3 { animation-delay: 0.3s; }
+        .delay-4 { animation-delay: 0.4s; }
+        .delay-5 { animation-delay: 0.5s; }
+        .delay-6 { animation-delay: 0.6s; }
+        .delay-7 { animation-delay: 0.7s; }
+
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+
+        @keyframes slideUp {
+          from {
+            opacity: 0;
+            transform: translateY(30px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes shake {
+          10%, 90% { transform: translate3d(-1px, 0, 0); }
+          20%, 80% { transform: translate3d(2px, 0, 0); }
+          30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+          40%, 60% { transform: translate3d(4px, 0, 0); }
         }
 
         /* Responsive */
-        @media (max-width: 1200px) {
-          .green-content-wrapper {
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            padding: 140px 40px 60px;
+        @media (max-width: 1024px) {
+          .portal-container {
+            grid-template-columns: 1fr;
           }
-
-          .welcome-section {
-            max-width: 600px;
-          }
-
-          .learn-more-button {
-            align-self: center;
-          }
-
-          .carousel-dots {
-            justify-content: center;
+          .hero-image-container {
+            height: 350px;
           }
         }
 
         @media (max-width: 768px) {
-          .top-logos {
-            flex-direction: column;
-            gap: 12px;
-            align-items: center;
+          .portal-header {
+            padding: 24px;
           }
-
-          .pink-login-card {
-            width: 100%;
-            max-width: 420px;
-            padding: 40px 30px;
+          .portal-container {
+            padding: 0 24px 24px;
           }
-
-          .welcome-title {
-            font-size: 32px;
+          .access-card {
+            padding: 32px;
+          }
+          .hero-title {
+            font-size: 40px;
+          }
+          .hero-overlay-content {
+            left: 24px;
+            bottom: 24px;
           }
         }
       `}</style>

@@ -16,6 +16,7 @@ class User(db.Model):
     last_login = db.Column(db.DateTime)
     token = db.Column(db.String(255))
     status = db.Column(db.String(50), default='pending')
+    last_seen = db.Column(db.DateTime, nullable=True)
     profile_email = db.Column(db.String(255))
 
     action_logs = db.relationship("ActionLog", back_populates="user", lazy="selectin")
@@ -65,15 +66,6 @@ class Vehicle(db.Model):
     cout_entretien_annuel = db.Column(db.Float)
     observations = db.Column(db.Text)
 
-    # Paramètres d'alerte maintenance (Kilométrage)
-    vidange_interval_km = db.Column(db.Integer, default=1000)
-    last_vidange_km = db.Column(db.Integer, default=0)
-    vidange_alert_sent = db.Column(db.Boolean, default=False)
-    
-    filtre_interval_km = db.Column(db.Integer, default=1000)
-    last_filtre_km = db.Column(db.Integer, default=0)
-    filtre_alert_sent = db.Column(db.Boolean, default=False)
-    
     # Nouveaux champs pour alertes périodiques
     filtre_air_interval_km = db.Column(db.Integer, default=10000)
     last_filtre_air_km = db.Column(db.Integer, default=0)
@@ -278,6 +270,7 @@ class Mission(db.Model):
     kilometrage_depart = db.Column(db.Integer)
     kilometrage_retour = db.Column(db.Integer)
     kilometre_parcouru = db.Column(db.Integer)  # Calculé
+    description = db.Column(db.Text)
     trajet = db.Column(db.Text)
     created_by_id = db.Column(db.String, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -318,7 +311,7 @@ class ActionLog(db.Model):
     entite = db.Column(db.String(50), nullable=False)
     entite_id = db.Column(db.String, nullable=False)
     details = db.Column(db.Text, nullable=False)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    timestamp = db.Column(db.DateTime, default=datetime.now, nullable=False)
 
     user = db.relationship("User", back_populates="action_logs")
 

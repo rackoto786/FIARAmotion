@@ -58,19 +58,19 @@ const navItems: NavItem[] = [
   },
   {
     icon: Users,
-    label: 'Chauffeurs',
+    label: 'Conducteurs',
     path: '/drivers',
     roles: ['admin', 'technician', 'driver', 'direction'],
   },
   {
     icon: Wrench,
-    label: 'Tâches de réparation',
+    label: 'Entretiens',
     path: '/maintenance',
     roles: ['admin', 'technician', 'driver', 'direction', 'collaborator'],
   },
   {
     icon: Fuel,
-    label: 'Carburant',
+    label: 'Carburants',
     path: '/fuel',
     roles: ['admin', 'technician', 'driver', 'direction', 'collaborator'],
   },
@@ -215,7 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggle }) => {
           </div>
           {!isCollapsed && (
             <span className="font-bold text-xl tracking-tight text-white whitespace-nowrap">
-              FIARA<span className="text-white/80">motion</span>
+              CERES<span className="text-white/80">Fleet</span>
             </span>
           )}
         </div>

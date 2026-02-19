@@ -58,7 +58,7 @@ def log_action(user_id=None, action=None, entite=None, entite_id=None, details=N
             entite=entite,
             entite_id=str(entite_id) if entite_id else "N/A",
             details=details,
-            timestamp=datetime.utcnow()
+            timestamp=datetime.now()
         )
         db.session.add(new_log)
         db.session.commit()

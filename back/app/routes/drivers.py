@@ -114,12 +114,30 @@ def update_driver(driver_id: str):
 @token_required
 def delete_driver(driver_id: str):
     driver = Driver.query.get_or_404(driver_id)
-    db.session.delete(driver)
-    db.session.commit()
     
-    from ..utils import log_action
-    log_action(action="Suppression", entite="Conducteur", entite_id=driver_id, details=f"Suppression conducteur {driver.nom} {driver.prenom}")
-    
-    return jsonify({"deleted": True}), 200
+    try:
+        db.session.delete(driver)
+        db.session.commit()
+        
+        from ..utils import log_action
+        log_action(action="Suppression", entite="Conducteur", entite_id=driver_id, details=f"Suppression conducteur {driver.nom} {driver.prenom}")
+        
+        return jsonify({"deleted": True}), 200
+    except Exception as e:
+        db.session.rollback()
+        error_msg = str(e).lower()
+
+        # Specific check for missions
+        if "missions" in error_msg:
+            return jsonify({
+                "error": "Impossible de supprimer ce chauffeur car il est lié à une ou plusieurs missions."
+            }), 400
+
+        # Check for integrity error (foreign key constraint)
+        if "foreign key constraint" in error_msg or "integrity" in str(type(e).__name__).lower():
+            return jsonify({
+                "error": "Impossible de supprimer ce chauffeur car il est lié à d'autres enregistrements (véhicules, carburant...). Veuillez d'abord supprimer ou réassigner ces éléments."
+            }), 400
+        return jsonify({"error": str(e)}), 500
 
 

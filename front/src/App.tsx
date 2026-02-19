@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
@@ -7,62 +8,75 @@ import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom"
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider as CustomThemeProvider } from "@/contexts/ThemeContext";
 import { MainLayout } from "@/components/layout/MainLayout";
-import Index from "./pages/Index";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import PendingApproval from '@/pages/PendingApproval';
-import Dashboard from "./pages/Dashboard";
-import Vehicles from "./pages/Vehicles";
-import Drivers from "./pages/Drivers";
-import Maintenance from "./pages/Maintenance";
-import MaintenanceReports from "./pages/MaintenanceReports";
-import MaintenanceArchives from "./pages/MaintenanceArchives";
-import Fuel from "./pages/Fuel";
-import FuelYearEndStats from "./pages/FuelYearEndStats";
-import Missions from "./pages/Missions";
-import MissionHistory from "./pages/MissionHistory";
-import Planning from "./pages/Planning";
-import Reports from "./pages/Reports";
-import Settings from "./pages/Settings";
-import Compliance from "./pages/Compliance";
-import NotFound from "./pages/NotFound";
+import { Loader2 } from "lucide-react";
+import { ConfirmProvider } from "@/contexts/ConfirmContext";
+
+// Lazy load pages
+const Index = lazy(() => import("./pages/Index"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const PendingApproval = lazy(() => import("./pages/PendingApproval"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Vehicles = lazy(() => import("./pages/Vehicles"));
+const Drivers = lazy(() => import("./pages/Drivers"));
+const Maintenance = lazy(() => import("./pages/Maintenance"));
+const MaintenanceReports = lazy(() => import("./pages/MaintenanceReports"));
+const MaintenanceArchives = lazy(() => import("./pages/MaintenanceArchives"));
+const Fuel = lazy(() => import("./pages/Fuel"));
+const FuelYearEndStats = lazy(() => import("./pages/FuelYearEndStats"));
+const Missions = lazy(() => import("./pages/Missions"));
+const MissionHistory = lazy(() => import("./pages/MissionHistory"));
+const Planning = lazy(() => import("./pages/Planning"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Compliance = lazy(() => import("./pages/Compliance"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
+const LoadingFallback = () => (
+  <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex flex-col items-center gap-2">
+      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <p className="text-sm text-muted-foreground">Chargement...</p>
+    </div>
+  </div>
+);
+
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth(); // Loading state from AuthContext
 
   if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <LoadingFallback />;
   }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  return <>{children}</>;
+  return <Suspense fallback={<LoadingFallback />}>{children}</Suspense>;
 };
+
+const PublicRoute = ({ children }: { children: React.ReactNode }) => (
+  <Suspense fallback={<LoadingFallback />}>{children}</Suspense>
+);
 
 const router = createBrowserRouter([
   {
     path: "/",
-    element: <Index />,
+    element: <PublicRoute><Index /></PublicRoute>,
   },
   {
     path: "/login",
-    element: <Login />,
+    element: <PublicRoute><Login /></PublicRoute>,
   },
   {
     path: "/register",
-    element: <Register />,
+    element: <PublicRoute><Register /></PublicRoute>,
   },
   {
     path: "/pending-approval",
-    element: <PendingApproval />,
+    element: <PublicRoute><PendingApproval /></PublicRoute>,
   },
   {
     path: "/",
@@ -128,7 +142,7 @@ const router = createBrowserRouter([
   },
   {
     path: "*",
-    element: <NotFound />,
+    element: <PublicRoute><NotFound /></PublicRoute>,
   },
 ], {
   future: {
@@ -145,20 +159,22 @@ const router = createBrowserRouter([
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <CustomThemeProvider>
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <RouterProvider
-              router={router}
-              future={{
-                v7_startTransition: true,
-              }}
-            />
-          </TooltipProvider>
-        </ThemeProvider>
-      </CustomThemeProvider>
+      <ConfirmProvider>
+        <CustomThemeProvider>
+          <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <RouterProvider
+                router={router}
+                future={{
+                  v7_startTransition: true,
+                }}
+              />
+            </TooltipProvider>
+          </ThemeProvider>
+        </CustomThemeProvider>
+      </ConfirmProvider>
     </AuthProvider>
   </QueryClientProvider>
 );

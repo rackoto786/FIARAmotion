@@ -40,12 +40,13 @@ import {
 } from "@/components/ui/tabs"
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { formatDateFr } from '@/lib/utils';
+import { formatDateFr, generateUUID } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
 import { ImageUpload } from '@/components/common/ImageUpload';
 import { MaintenanceRecapTable } from '@/components/vehicles/MaintenanceRecapTable';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { apiClient } from '@/lib/api';
+import { useConfirm } from '@/contexts/ConfirmContext';
 
 
 // Initial form state matching the new Vehicle interface
@@ -89,14 +90,11 @@ const initialFormState: Partial<Vehicle> = {
   conducteur_id: '',
   service_id: '',
   notes: '',
-  vidange_interval_km: 1000,
-  last_vidange_km: 0,
-  filtre_interval_km: 1000,
-  last_filtre_km: 0,
 };
 
 const Vehicles: React.FC = () => {
   const { permissions } = useAuth();
+  const { confirm } = useConfirm();
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -104,6 +102,7 @@ const Vehicles: React.FC = () => {
   const [formState, setFormState] = useState<Partial<Vehicle>>(initialFormState);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
 
   const queryClient = useQueryClient();
 
@@ -124,17 +123,23 @@ const Vehicles: React.FC = () => {
   });
 
   const filteredVehicles = vehicles.filter(vehicle => {
-    if (statusFilter === 'all') return true;
+    // Status Filter
+    let matchesStatus = true;
     if (statusFilter === 'disponible') {
-      return vehicle.statut === 'principale' && vehicle.sous_statut_principale === 'disponible';
+      matchesStatus = vehicle.statut === 'principale' && vehicle.sous_statut_principale === 'disponible';
+    } else if (statusFilter === 'maintenance') {
+      matchesStatus = vehicle.statut === 'technique';
+    } else if (statusFilter === 'mission') {
+      matchesStatus = ['en_deplacement', 'occupee', 'reservee'].includes(vehicle.sous_statut_principale || '');
     }
-    if (statusFilter === 'maintenance') {
-      return vehicle.statut === 'technique';
+
+    // Type Filter
+    let matchesType = true;
+    if (typeFilter !== 'all') {
+      matchesType = vehicle.type_vehicule?.toLowerCase() === typeFilter.toLowerCase();
     }
-    if (statusFilter === 'mission') {
-      return ['en_deplacement', 'occupee', 'reservee'].includes(vehicle.sous_statut_principale || '');
-    }
-    return true;
+
+    return matchesStatus && matchesType;
   });
 
   const resetForm = () => {
@@ -186,12 +191,6 @@ const Vehicles: React.FC = () => {
       conducteur_id: vehicle.conducteur_id || '',
       service_id: vehicle.service_id || '',
       notes: vehicle.notes || '',
-      vidange_interval_km: vehicle.vidange_interval_km || 1000,
-      last_vidange_km: vehicle.last_vidange_km || 0,
-      vidange_alert_sent: vehicle.vidange_alert_sent || false,
-      filtre_interval_km: vehicle.filtre_interval_km || 1000,
-      last_filtre_km: vehicle.last_filtre_km || 0,
-      filtre_alert_sent: vehicle.filtre_alert_sent || false,
     });
     setIsEditOpen(true);
   };
@@ -218,7 +217,7 @@ const Vehicles: React.FC = () => {
       // Prepare payload
       const payload = {
         ...formState,
-        id: editingVehicle?.id ?? crypto.randomUUID(),
+        id: editingVehicle?.id ?? generateUUID(),
         // Ensure conversions if inputs are strings
         puissance: Number(formState.puissance),
         kilometrage_actuel: Number(formState.kilometrage_actuel),
@@ -277,7 +276,7 @@ const Vehicles: React.FC = () => {
     onError: (err: any) => {
       toast({
         title: "Erreur",
-        description: err.message || "Impossible de supprimer le véhicule",
+        description: err.response?.data?.error || err.message || "Impossible de supprimer le véhicule",
         variant: "destructive",
       });
     }
@@ -364,8 +363,14 @@ const Vehicles: React.FC = () => {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive"
-                  onClick={() => {
-                    if (confirm('Supprimer ce véhicule ?')) {
+                  onClick={async () => {
+                    const confirmed = await confirm({
+                      title: "Supprimer le véhicule",
+                      description: "Êtes-vous sûr de vouloir supprimer ce véhicule ? Cette action est irréversible.",
+                      confirmText: "Supprimer",
+                      variant: "destructive"
+                    });
+                    if (confirmed) {
                       deleteMutation.mutate(vehicle);
                     }
                   }}
@@ -405,27 +410,50 @@ const Vehicles: React.FC = () => {
         <StatsCard
           title="Total Véhicules"
           value={vehicles.length.toString()}
-          subtitle="Flotte totale"
+          subtitle={
+            <div className="flex flex-col gap-0.5 mt-1">
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                <span>{vehicles.filter(v => ['voiture', 'vehicule_leger', 'suv', 'pickup', 'utilitaire'].includes(v.type_vehicule?.toLowerCase())).length} Voitures</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                <span>{vehicles.filter(v => ['moto', 'motocyclette', 'deux_roues'].includes(v.type_vehicule?.toLowerCase())).length} Motos</span>
+              </div>
+            </div>
+          }
           icon={Car}
           variant="primary"
         />
         <StatsCard
           title="Disponibles"
-          value={vehicles.filter(v => v.statut === 'principale' && v.sous_statut_principale === 'disponible').length.toString()}
+          value={vehicles.filter(v =>
+            v.statut === 'disponible' ||
+            v.statut === 'en_service' ||
+            (v.statut === 'principale' && (v.sous_statut_principale === 'disponible' || !v.sous_statut_principale))
+          ).length.toString()}
           subtitle="Prêts à partir"
           icon={CheckCircle}
           variant="success"
         />
         <StatsCard
           title="En Maintenance"
-          value={vehicles.filter(v => v.statut === 'technique').length.toString()}
+          value={vehicles.filter(v =>
+            v.statut === 'technique' ||
+            v.statut === 'en_maintenance' ||
+            v.statut === 'reparation'
+          ).length.toString()}
           subtitle="Indisponibles technique"
           icon={Wrench}
           variant="warning"
         />
         <StatsCard
           title="En Mission"
-          value={vehicles.filter(v => ['en_deplacement', 'occupee', 'reservee'].includes(v.sous_statut_principale || '')).length.toString()}
+          value={vehicles.filter(v =>
+            v.statut === 'sur_terrain' ||
+            v.statut === 'en_mission' ||
+            (v.statut === 'principale' && ['en_deplacement', 'occupee', 'reservee'].includes(v.sous_statut_principale || ''))
+          ).length.toString()}
           subtitle="Sur la route"
           icon={Activity}
           variant="info"
@@ -442,14 +470,28 @@ const Vehicles: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-3">
+            <div className="w-[200px]">
+              <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Filtrer par type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les types</SelectItem>
+                  <SelectItem value="voiture">Voitures</SelectItem>
+                  <SelectItem value="moto">Motos</SelectItem>
+                  <SelectItem value="utilitaire">Utilitaires</SelectItem>
+                  <SelectItem value="camion">Camions</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="w-[200px]">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger>
                   <SelectValue placeholder="Filtrer par statut" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tous les véhicules</SelectItem>
+                  <SelectItem value="all">Tous les statuts</SelectItem>
                   <SelectItem value="disponible">Disponibles</SelectItem>
                   <SelectItem value="maintenance">En Maintenance</SelectItem>
                   <SelectItem value="mission">En Mission</SelectItem>
@@ -605,21 +647,6 @@ const Vehicles: React.FC = () => {
                       <div>
                         <p className="text-sm text-muted-foreground">Pneus Arrière (Ref)</p>
                         <p className="font-medium">{selectedVehicle.ref_pneu_ar || '-'}</p>
-                      </div>
-                      <div className="col-span-2 mt-4 pt-4 border-t border-border/50">
-                        <p className="text-sm font-bold text-primary mb-3">Seuils de Maintenance (Kilométrage)</p>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="p-3 rounded-lg bg-yellow-50 dark:bg-yellow-900/10 border border-yellow-100 dark:border-yellow-900/20">
-                            <p className="text-xs font-bold text-yellow-800 dark:text-yellow-400">VIDANGE</p>
-                            <p className="text-lg font-bold">{(selectedVehicle.last_vidange_km || 0) + (selectedVehicle.vidange_interval_km || 1000)} km</p>
-                            <p className="text-xs text-yellow-600">Intervalle : {selectedVehicle.vidange_interval_km} km</p>
-                          </div>
-                          <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/20">
-                            <p className="text-xs font-bold text-blue-800 dark:text-blue-400">FILTRE</p>
-                            <p className="text-lg font-bold">{(selectedVehicle.last_filtre_km || 0) + (selectedVehicle.filtre_interval_km || 1000)} km</p>
-                            <p className="text-xs text-blue-600">Intervalle : {selectedVehicle.filtre_interval_km} km</p>
-                          </div>
-                        </div>
                       </div>
                     </div>
                   </CardContent>
@@ -911,22 +938,6 @@ const Vehicles: React.FC = () => {
                   <div className="space-y-2">
                     <Label>Pneus Arrière (Ref)</Label>
                     <Input value={formState.ref_pneu_ar} onChange={e => updateField('ref_pneu_ar', e.target.value)} />
-                  </div>
-                  <div className="space-y-2 bg-yellow-50 dark:bg-yellow-900/10 p-2 rounded-lg border border-yellow-100 dark:border-yellow-900/20">
-                    <Label className="text-yellow-800 dark:text-yellow-400 font-bold">Vidange (Intervalle km)</Label>
-                    <Input type="number"
-                      value={formState.vidange_interval_km}
-                      onChange={e => updateField('vidange_interval_km', e.target.value)}
-                    />
-                    <p className="text-[10px] text-yellow-600">Dernière à : {formState.last_vidange_km} km</p>
-                  </div>
-                  <div className="space-y-2 bg-blue-50 dark:bg-blue-900/10 p-2 rounded-lg border border-blue-100 dark:border-blue-900/20">
-                    <Label className="text-blue-800 dark:text-blue-400 font-bold">Filtre (Intervalle km)</Label>
-                    <Input type="number"
-                      value={formState.filtre_interval_km}
-                      onChange={e => updateField('filtre_interval_km', e.target.value)}
-                    />
-                    <p className="text-[10px] text-blue-600">Dernière à : {formState.last_filtre_km} km</p>
                   </div>
                   <div className="space-y-2">
                     <Label>Compteur Huile</Label>

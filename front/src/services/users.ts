@@ -11,9 +11,11 @@ export const userService = {
         await apiClient.delete(`/users/${id}`);
     },
 
-    async updateRole(id: string, role: string) {
-        await apiClient.put(`/users/${id}/role`, { role });
+    async update(id: string, data: Partial<User>) {
+        await apiClient.put(`/users/${id}`, data);
     },
 
-    // Future methods for update etc.
+    async resetPassword(id: string, password: string) {
+        await apiClient.post(`/users/${id}/reset-password`, { password });
+    },
 };

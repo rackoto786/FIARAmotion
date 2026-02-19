@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { User, UserRole, ROLE_LABELS } from '@/types';
 import { userService } from '@/services/users';
 import { toast } from 'sonner';
@@ -33,29 +34,40 @@ export const EditUserDialog: React.FC<EditUserDialogProps> = ({
     onOpenChange,
     onSuccess,
 }) => {
+    const [name, setName] = useState(user?.name || '');
+    const [matricule, setMatricule] = useState(user?.email || '');
+    const [profileEmail, setProfileEmail] = useState(user?.profileEmail || '');
     const [role, setRole] = useState<UserRole | ''>(user?.role || '');
     const [loading, setLoading] = useState(false);
 
     // Update local state when user prop changes
     React.useEffect(() => {
         if (user) {
+            setName(user.name);
+            setMatricule(user.email);
+            setProfileEmail(user.profileEmail || '');
             setRole(user.role);
         }
     }, [user]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!user || !role) return;
+        if (!user || !role || !name || !matricule) return;
 
         try {
             setLoading(true);
-            await userService.updateRole(user.id, role);
-            toast.success('Rôle mis à jour avec succès');
+            await userService.update(user.id, {
+                name,
+                email: matricule,
+                profileEmail,
+                role
+            });
+            toast.success('Informations mises à jour avec succès');
             onSuccess();
             onOpenChange(false);
         } catch (error) {
-            console.error('Failed to update role', error);
-            toast.error('Erreur lors de la mise à jour du rôle');
+            console.error('Failed to update user', error);
+            toast.error('Erreur lors de la mise à jour');
         } finally {
             setLoading(false);
         }
@@ -67,12 +79,39 @@ export const EditUserDialog: React.FC<EditUserDialogProps> = ({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
-                    <DialogTitle>Modifier le rôle</DialogTitle>
+                    <DialogTitle>Modifier l'utilisateur</DialogTitle>
                     <DialogDescription>
-                        Modifier le rôle de l'utilisateur {user.name} ({user.email}).
+                        Mettez à jour les informations de {user.name}.
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="name">Nom complet</Label>
+                        <Input
+                            id="name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            required
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="matricule">Matricule (Connexion)</Label>
+                        <Input
+                            id="matricule"
+                            value={matricule}
+                            onChange={(e) => setMatricule(e.target.value)}
+                            required
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="profileEmail">Adresse email valide</Label>
+                        <Input
+                            id="profileEmail"
+                            type="email"
+                            value={profileEmail}
+                            onChange={(e) => setProfileEmail(e.target.value)}
+                        />
+                    </div>
                     <div className="space-y-2">
                         <Label htmlFor="role">Rôle</Label>
                         <Select

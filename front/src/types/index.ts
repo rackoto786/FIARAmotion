@@ -10,6 +10,7 @@ export interface User {
   profileEmail?: string;
   createdAt: string;
   lastLogin?: string;
+  token?: string;
 }
 
 export interface Vehicle {
@@ -53,12 +54,6 @@ export interface Vehicle {
   conducteur_id?: string;
   service_id?: string;
   notes?: string;
-  vidange_interval_km?: number;
-  last_vidange_km?: number;
-  vidange_alert_sent?: boolean;
-  filtre_interval_km?: number;
-  last_filtre_km?: number;
-  filtre_alert_sent?: boolean;
   // Legacy fields mapping support if needed, otherwise clean break
 }
 
@@ -174,6 +169,7 @@ export interface Mission {
   priorite?: 'Haute' | 'Moyenne' | 'Basse' | 'Critique' | 'Faible';
   distancePrevue?: number;
   trajet?: string;
+  description?: string;
   createdAt?: string;
   numeroOm?: string;
   zone?: 'ville' | 'periferie';

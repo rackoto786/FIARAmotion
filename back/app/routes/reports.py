@@ -217,7 +217,9 @@ def get_reports_stats():
             "totalVehicles": total_vehicles,
             "annualFuel": annual_fuel,
             "maintenanceCount": total_maintenance_count,
-            "availability": availability
+            "availability": availability,
+            "totalVoitures": Vehicle.query.filter(func.lower(Vehicle.type_vehicule).in_(['voiture', 'vehicule_leger', 'suv', 'pickup', 'utilitaire'])).count(),
+            "totalMotos": Vehicle.query.filter(func.lower(Vehicle.type_vehicule).in_(['moto', 'motocyclette', 'deux_roues'])).count(),
         },
         "costData": cost_data,
         "maintenanceByType": maint_type_data,

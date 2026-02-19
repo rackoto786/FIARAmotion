@@ -76,9 +76,24 @@ def send_mileage_limit_alert(vehicle, alert_type, current_km, threshold_km):
     """Notify admins/technicians when a vehicle exceeds its mileage threshold for maintenance."""
     recipients = [u.profile_email for u in User.query.filter(User.role.in_(['admin', 'technician'])).all() if u.profile_email]
     if not recipients:
-        return
+        return False
 
-    type_label = "vidange" if alert_type == 'vidange' else "changement de filtre"
+    # Map generic keys to readable labels
+    labels = {
+        'vidange': 'Vidange Moteur',
+        'filtre': 'Filtre à huile',
+        'filtre_air': 'Filtre à air',
+        'filtre_carburant': 'Filtre à carburant',
+        'filtre_habitacle': 'Filtre habitacle',
+        'freins': 'Freins',
+        'pneus': 'Pneus',
+        'distribution': 'Distribution',
+        'liquide_refroidissement': 'Liquide de Refroidissement',
+        'amortisseur': 'Amortisseurs',
+        'pont': 'Pont',
+    }
+    
+    type_label = labels.get(alert_type, alert_type.replace('_', ' ').title())
     subject = f"ALERTE MAINTENANCE : {vehicle.immatriculation} ({type_label})"
     
     html_content = f"""
@@ -86,7 +101,6 @@ def send_mileage_limit_alert(vehicle, alert_type, current_km, threshold_km):
     <p>Le véhicule <b>{vehicle.immatriculation}</b> ({vehicle.marque} {vehicle.modele}) a atteint le seuil critique pour : <b>{type_label.upper()}</b>.</p>
     <ul>
         <li><b>Kilométrage actuel :</b> {current_km} km</li>
-        <li><b>Dernière intervention :</b> {vehicle.last_vidange_km if alert_type == 'vidange' else vehicle.last_filtre_km} km</li>
         <li><b>Seuil d'alerte :</b> {threshold_km} km</li>
     </ul>
     <p>Une intervention est nécessaire immédiatement.</p>
@@ -105,7 +119,7 @@ def send_mileage_limit_alert(vehicle, alert_type, current_km, threshold_km):
         message=f"Le véhicule {vehicle.immatriculation} a atteint le seuil de {type_label}.",
         type="warning",
         target_role="technician",
-        link="/vehicles"
+        link="/compliance"
     )
     
     return True

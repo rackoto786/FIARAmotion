@@ -50,12 +50,6 @@ def vehicle_to_dict(vehicle: Vehicle) -> dict:
         "conducteur_id": vehicle.conducteur_id,
         "service_id": vehicle.service_id,
         "notes": vehicle.notes,
-        "vidange_interval_km": vehicle.vidange_interval_km,
-        "last_vidange_km": vehicle.last_vidange_km,
-        "vidange_alert_sent": vehicle.vidange_alert_sent,
-        "filtre_interval_km": vehicle.filtre_interval_km,
-        "last_filtre_km": vehicle.last_filtre_km,
-        "filtre_alert_sent": vehicle.filtre_alert_sent,
         
         # New periodic maintenance fields
         "filtre_air_interval_km": vehicle.filtre_air_interval_km,
@@ -161,10 +155,6 @@ def create_vehicle():
             conducteur_id=conducteur_id,
             service_id=service_id,
             notes=data.get("notes") or None,
-            vidange_interval_km=int(data.get("vidange_interval_km", 1000)),
-            last_vidange_km=int(data.get("last_vidange_km", 0)),
-            filtre_interval_km=int(data.get("filtre_interval_km", 1000)),
-            last_filtre_km=int(data.get("last_filtre_km", 0)),
         )
         db.session.add(vehicle)
         db.session.commit()
@@ -242,19 +232,6 @@ def update_vehicle(vehicle_id: str):
             vehicle.cout_entretien_annuel = float(data["cout_entretien_annuel"]) if data["cout_entretien_annuel"] not in (None, "", 0) else None
         
         # Mileage Alert Fields
-        if "vidange_interval_km" in data:
-            vehicle.vidange_interval_km = int(data["vidange_interval_km"]) if data["vidange_interval_km"] not in (None, "") else 1000
-        if "last_vidange_km" in data:
-            vehicle.last_vidange_km = int(data["last_vidange_km"]) if data["last_vidange_km"] not in (None, "") else 0
-        if "vidange_alert_sent" in data:
-            vehicle.vidange_alert_sent = bool(data["vidange_alert_sent"])
-            
-        if "filtre_interval_km" in data:
-            vehicle.filtre_interval_km = int(data["filtre_interval_km"]) if data["filtre_interval_km"] not in (None, "") else 1000
-        if "last_filtre_km" in data:
-            vehicle.last_filtre_km = int(data["last_filtre_km"]) if data["last_filtre_km"] not in (None, "") else 0
-        if "filtre_alert_sent" in data:
-            vehicle.filtre_alert_sent = bool(data["filtre_alert_sent"])
 
         # New Periodic Maintenance Fields
         int_fields = [

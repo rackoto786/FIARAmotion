@@ -73,8 +73,9 @@ def login():
             "error": "Votre compte est en attente d'approbation par un administrateur."
         }), 403
 
-    # Update last login
+    # Update last login and last_seen
     user.last_login = datetime.now()
+    user.last_seen = datetime.now()
     
     # Générer un token simple et le stocker
     import secrets
@@ -114,9 +115,7 @@ def logout():
     from flask import g
     try:
         g.user.token = None
-        from datetime import datetime
-        # Optionally store a last logout time if needed in future
-        # g.user.last_logout = datetime.now()
+        g.user.last_seen = None  # Clear presence on logout
         db.session.commit()
         from ..utils import log_action
         log_action(user_id=g.user.id, action="Déconnexion", entite="Auth", entite_id=g.user.id, details=f"Déconnexion de {g.user.name}")
@@ -126,3 +125,44 @@ def logout():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@bp.post("/reset-password-request")
+def reset_password_request():
+    """
+    Endpoint pour demander une réinitialisation de mot de passe.
+    Envoie une notification aux administrateurs.
+    """
+    data = request.get_json() or {}
+    email = (data.get("email") or "").lower()  # Matricule
+    
+    if not email:
+        return jsonify({"success": False, "error": "Matricule requis"}), 400
+
+    user = User.query.filter(db.func.lower(User.email) == email).first()
+    
+    if user:
+        from ..utils.notification_utils import create_notification
+        from ..utils import log_action
+        
+        # Notify admins
+        create_notification(
+            title="Demande de réinitialisation",
+            message=f"L'utilisateur {user.name} ({user.email}) a demandé la réinitialisation de son mot de passe.",
+            type="warning",
+            target_role="admin",
+            link="/settings"
+        )
+        
+        log_action(
+            user_id=user.id, 
+            action="Demande Reset Pwd", 
+            entite="Auth", 
+            entite_id=user.id, 
+            details=f"L'utilisateur a demandé une réinitialisation de mot de passe"
+        )
+
+    # We return success even if user not found for security (to avoid account enumeration)
+    # but the message suggests it was transmitted.
+    return jsonify({
+        "success": True, 
+        "message": "Si ce matricule correspond à un compte actif, une demande a été transmise aux administrateurs."
+    }), 200

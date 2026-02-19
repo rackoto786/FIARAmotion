@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
-const API_BASE_URL = 'http://192.168.1.22:5000/api';
+const API_BASE_URL = '/api';
 
 class ApiClient {
   private axiosInstance: AxiosInstance;
@@ -35,8 +35,9 @@ class ApiClient {
       (response) => response,
       (error) => {
         if (error.response?.status === 401) {
-          // Handle unauthorized
-          if (typeof window !== 'undefined') {
+          const isLogout = error.config?.url?.includes('/auth/logout');
+          // Handle unauthorized (skip if it's the logout request itself)
+          if (!isLogout && typeof window !== 'undefined') {
             localStorage.removeItem('fiara_user');
             window.location.href = '/login';
           }

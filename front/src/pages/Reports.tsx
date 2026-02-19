@@ -141,7 +141,18 @@ const Reports: React.FC = () => {
         <StatsCard
           title="Flotte"
           value={summary.totalVehicles.toString()}
-          subtitle="Total actifs"
+          subtitle={
+            <div className="flex flex-col gap-0.5 mt-1">
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                <span>{summary.totalVoitures || 0} Voitures</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                <span>{summary.totalMotos || 0} Motos</span>
+              </div>
+            </div>
+          }
           icon={Car}
           variant="primary"
         />

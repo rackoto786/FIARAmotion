@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin, Eye, Check, X, MoreHorizontal, Calendar, Clock, Route, Play, Plus, Pencil, Trash2, User as UserIcon, History, Filter, CheckCircle, AlertCircle, Truck, FileText, ArrowRight } from 'lucide-react';
+import { MapPin, Eye, Check, X, MoreHorizontal, Calendar, Clock, Route, Play, Plus, Pencil, Trash2, User as UserIcon, History, Filter, CheckCircle, AlertCircle, Truck, FileText, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,9 +39,11 @@ import autoTable from 'jspdf-autotable';
 import { MissionKPI } from '@/components/missions/MissionKPI';
 import { CheckCircle2, XCircle, ClipboardList, Layers, Activity } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import { useConfirm } from '@/contexts/ConfirmContext';
 const Missions: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const hasPermission = (permission: string) => {
     if (!user?.role) return false;
     if (user.role === 'admin') return true;
@@ -98,6 +100,7 @@ const Missions: React.FC = () => {
     priorite: 'Haute' | 'Moyenne' | 'Basse' | 'Critique';
     distancePrevue: number;
     trajet: string;
+    description: string;
     destinations: string[];
     numeroOm: string;
     zone: 'ville' | 'periferie';
@@ -118,6 +121,7 @@ const Missions: React.FC = () => {
     priorite: 'Moyenne',
     distancePrevue: 0,
     trajet: '',
+    description: '',
     destinations: [''],
     numeroOm: '',
     zone: 'ville',
@@ -163,8 +167,13 @@ const Missions: React.FC = () => {
         heureRetour: stringToFloatHour(data.heureRetour),
         priorite: data.priorite,
         distancePrevue: data.distancePrevue,
-        trajet: data.trajet || (Array.isArray(data.destinations) ? [data.lieuDepart, ...data.destinations.filter((d: string) => d.trim())].join(' --> ') : data.trajet),
-        lieuDestination: data.lieuDestination || (Array.isArray(data.destinations) ? data.destinations[data.destinations.length - 1] : data.lieuDestination),
+        // Always recalculate trajet and lieuDestination from destinations array if it exists
+        trajet: Array.isArray(data.destinations) && data.destinations.length > 0
+          ? [data.lieuDepart, ...data.destinations.filter((d: string) => d.trim())].join(' --> ')
+          : data.trajet,
+        lieuDestination: Array.isArray(data.destinations) && data.destinations.length > 0
+          ? data.destinations[data.destinations.length - 1]
+          : data.lieuDestination,
         numeroOm: data.zone === 'periferie' ? data.numeroOm : '',
         zone: data.zone,
       };
@@ -188,6 +197,7 @@ const Missions: React.FC = () => {
         variant: "default",
         className: "bg-green-500 text-white"
       });
+      resetForm(); // Clean up form state
       setIsEditOpen(false);
     },
     onError: (error: Error) => {
@@ -368,7 +378,13 @@ const Missions: React.FC = () => {
   };
 
   const handleCancelMission = async (mission: Mission) => {
-    if (!confirm('Voulez-vous vraiment annuler cette mission ?')) return;
+    const confirmed = await confirm({
+      title: "Annuler la mission",
+      description: "Voulez-vous vraiment annuler cette mission ?",
+      confirmText: "Annuler la mission",
+      variant: "destructive"
+    });
+    if (!confirmed) return;
     try {
       await createOrUpdateMutation.mutateAsync({
         ...mission,
@@ -422,6 +438,7 @@ const Missions: React.FC = () => {
       priorite: 'Moyenne',
       distancePrevue: 0,
       trajet: '',
+      description: '',
       destinations: [''],
       numeroOm: '',
       zone: 'ville',
@@ -455,6 +472,7 @@ const Missions: React.FC = () => {
       priorite: mission.priorite || 'Moyenne',
       distancePrevue: mission.distancePrevue || 0,
       trajet: mission.trajet || '',
+      description: mission.description || '',
       destinations: mission.trajet ? mission.trajet.split(' --> ') : [mission.lieuDestination || ''],
       numeroOm: mission.numeroOm || '',
       zone: mission.zone || 'ville',
@@ -630,7 +648,8 @@ const Missions: React.FC = () => {
       {/* Header Section */}
       <div className="flex justify-between items-center bg-card/40 backdrop-blur-md p-4 rounded-2xl border border-border/50">
         <PageHeader title="Missions" description="Suivi et planification des déplacements" icon={Truck} />
-        {(user?.role === 'admin' || user?.role === 'collaborator') && (
+        {/* Show New Mission button for Admin, Collaborator, Direction, and Technician */}
+        {['admin', 'collaborator', 'direction', 'technician'].includes(user?.role || '') && (
           <Button
             onClick={openCreateDialog}
             variant="outline"
@@ -818,7 +837,15 @@ const Missions: React.FC = () => {
                 driver={drivers.find(d => d.id === mission.conducteurId)}
                 onDetails={() => { setSelectedMission(mission); setIsViewOpen(true); }}
                 onEdit={canManage ? () => openEditDialog(mission) : undefined}
-                onDelete={canManage ? (m) => { if (confirm('Supprimer ?')) deleteMutation.mutate(m.id); } : undefined}
+                onDelete={canManage ? async (m) => {
+                  const confirmed = await confirm({
+                    title: "Supprimer la mission",
+                    description: "Êtes-vous sûr de vouloir supprimer cette mission ?",
+                    confirmText: "Supprimer",
+                    variant: "destructive"
+                  });
+                  if (confirmed) deleteMutation.mutate(m.id);
+                } : undefined}
                 onCR={mission.state === 'termine' ? (m) => handleOpenCR(m) : undefined}
                 onCancel={canManage ? (m) => handleCancelMission(m) : undefined}
                 onStart={isAdminOrTech && mission.state === 'planifie' ? handleStart : undefined}
@@ -831,41 +858,41 @@ const Missions: React.FC = () => {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex flex-col items-center gap-3 pt-4">
-          <div className="flex items-center gap-4 order-2">
+        <div className="flex flex-col items-center gap-3 pt-6 border-t border-border/10">
+          <p className="text-xs text-muted-foreground opacity-60">
+            {filteredMissions.length} missions au total
+          </p>
+          <div className="flex items-center gap-4">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="h-8 px-4 bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
+              className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
             >
-              Précédent
+              <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="text-xs text-muted-foreground order-2 font-medium">Page {currentPage} / {totalPages}</span>
+            <span className="text-sm font-medium text-muted-foreground">Page {currentPage} sur {totalPages}</span>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="h-8 px-4 bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200 order-3"
+              className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
             >
-              Suivant
+              <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <p className="text-[10px] text-muted-foreground order-1 opacity-50">
-            {filteredMissions.length} missions au total
-          </p>
         </div>
       )}
 
       {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 gap-0 bg-white dark:bg-zinc-950">
-          <DialogHeader className="p-6 bg-gradient-to-r from-blue-600 to-purple-600 dark:from-blue-900 dark:to-purple-900 text-white rounded-t-lg">
+          <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
             <DialogTitle className="text-xl font-bold flex flex-col gap-1">
               <span>{editingMission ? 'Modifier la mission' : 'Nouvelle Mission'}</span>
-              <DialogDescription className="text-sm font-normal opacity-90 text-blue-100">
+              <DialogDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
                 {editingMission ? 'Mettez à jour les informations de la mission' : 'Créez une nouvelle mission de livraison'}
               </DialogDescription>
             </DialogTitle>
@@ -903,6 +930,7 @@ const Missions: React.FC = () => {
                       <SelectItem value="CA">CA</SelectItem>
                       <SelectItem value="DMM">DMM</SelectItem>
                       <SelectItem value="Visiteur">Visiteur</SelectItem>
+                      <SelectItem value="Autre">Autre</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -960,6 +988,16 @@ const Missions: React.FC = () => {
                     placeholder="Ex: Jean Dupont, Marie Martin"
                     className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
                     required
+                  />
+                </div>
+
+                <div className="space-y-1.5 col-span-2">
+                  <Label className="text-xs font-semibold text-slate-500 uppercase">Description de la mission</Label>
+                  <Input
+                    value={formState.description || ''}
+                    onChange={e => setFormState({ ...formState, description: e.target.value })}
+                    placeholder="Ex: Livraison de documents administratifs..."
+                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -1215,12 +1253,12 @@ const Missions: React.FC = () => {
       {/* CR Modal */}
       <Dialog open={isCROpen} onOpenChange={setIsCROpen}>
         <DialogContent className="max-w-md bg-white dark:bg-zinc-950">
-          <DialogHeader className="p-6 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-t-lg">
+          <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
             <DialogTitle className="text-xl font-bold flex items-center gap-2">
-              <FileText className="h-5 w-5" />
+              <FileText className="h-5 w-5 text-primary" />
               <span>Rapport de Mission - {crMission?.reference}</span>
             </DialogTitle>
-            <DialogDescription className="text-purple-100 opacity-90">
+            <DialogDescription className="text-slate-500 dark:text-slate-400">
               Saisissez les informations finales pour clôturer le rapport de mission
             </DialogDescription>
           </DialogHeader>

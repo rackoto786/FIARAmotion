@@ -25,8 +25,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/hooks/use-toast';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { apiClient } from '@/lib/api';
+import { generateUUID } from '@/lib/utils';
 
 type DriverFormState = {
   nom: string;
@@ -41,6 +43,7 @@ type DriverFormState = {
 
 const Drivers: React.FC = () => {
   const { permissions } = useAuth();
+  const { confirm } = useConfirm();
   const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -116,7 +119,7 @@ const Drivers: React.FC = () => {
       setSubmitError(null);
 
       const payload = {
-        id: editingDriver?.id ?? crypto.randomUUID(),
+        id: editingDriver?.id ?? generateUUID(),
         nom: formState.nom,
         prenom: formState.prenom,
         telephone: formState.telephone,
@@ -149,7 +152,8 @@ const Drivers: React.FC = () => {
       });
     },
     onError: (err: any) => {
-      setSubmitError(err?.message || 'Erreur inconnue');
+      const errorMessage = err.response?.data?.error || err.message || 'Erreur inconnue';
+      setSubmitError(errorMessage);
     },
   });
 
@@ -166,6 +170,13 @@ const Drivers: React.FC = () => {
         className: "bg-green-500 text-white"
       });
     },
+    onError: (err: any) => {
+      toast({
+        title: "Erreur",
+        description: err.response?.data?.error || err.message || "Impossible de supprimer le chauffeur",
+        variant: "destructive",
+      });
+    }
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -253,8 +264,14 @@ const Drivers: React.FC = () => {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive"
-                  onClick={() => {
-                    if (confirm('Supprimer ce chauffeur ?')) {
+                  onClick={async () => {
+                    const confirmed = await confirm({
+                      title: "Supprimer le chauffeur",
+                      description: "Êtes-vous sûr de vouloir supprimer ce chauffeur ? Cette action est irréversible.",
+                      confirmText: "Supprimer",
+                      variant: "destructive"
+                    });
+                    if (confirmed) {
                       deleteMutation.mutate(driver);
                     }
                   }}

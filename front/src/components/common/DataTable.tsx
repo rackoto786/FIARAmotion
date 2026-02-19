@@ -122,20 +122,21 @@ export function DataTable<T extends { id: string }>({
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between p-4 border-t border-border">
-          <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col items-center gap-3 p-6 border-t border-border">
+          <p className="text-xs text-muted-foreground opacity-60">
             Affichage {startIndex + 1}-{Math.min(startIndex + pageSize, filteredData.length)} sur {filteredData.length}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-4">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}
+              className="h-8 w-8 p-0 rounded-full"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="text-sm text-muted-foreground">
+            <span className="text-sm font-medium text-muted-foreground">
               Page {currentPage} sur {totalPages}
             </span>
             <Button
@@ -143,6 +144,7 @@ export function DataTable<T extends { id: string }>({
               size="sm"
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
+              className="h-8 w-8 p-0 rounded-full"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>

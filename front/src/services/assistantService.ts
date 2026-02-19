@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'http://localhost:5000/api/assistant';
+const API_URL = '/api/assistant';
 
 export interface ChatMessage {
     role: 'user' | 'assistant';
