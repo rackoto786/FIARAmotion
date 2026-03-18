@@ -94,4 +94,9 @@ export const fuelService = {
       throw err;
     }
   },
+
+  async getRecapData() {
+    const response = await apiClient.get<any[]>('/fuel/recap-data');
+    return response.data;
+  },
 };

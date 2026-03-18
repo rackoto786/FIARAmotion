@@ -16,10 +16,10 @@ export const FuelChart: React.FC<FuelChartProps> = ({ data = [] }) => {
     setMounted(true);
   }, []);
 
-  // En Vision UI, on compare souvent le 'Réalisé' au 'Prévisionnel' pour le style
+  // Ensure data is real and clean
   const enhancedData = data.map(item => ({
     ...item,
-    reference: item.liters * 0.8 + Math.random() * 50 // Valeur de référence pour le style visuel
+    // liters and cost are already real from the backend
   }));
 
   const colors = {
@@ -85,10 +85,6 @@ export const FuelChart: React.FC<FuelChartProps> = ({ data = [] }) => {
                             <div className="h-1.5 w-1.5 rounded-full bg-primary shadow-sm" />
                             <p className="text-xl font-black text-foreground">{payload[0].value} <span className="text-[10px] font-normal opacity-50 uppercase">Litres</span></p>
                           </div>
-                          <div className="flex items-center gap-2 opacity-50">
-                            <div className="h-1.5 w-1.5 rounded-full bg-secondary" />
-                            <p className="text-xs font-bold text-foreground uppercase tracking-tighter">Réf : {Math.round(Number(payload[1].value))} L</p>
-                          </div>
                         </div>
                       </div>
                     );
@@ -103,16 +99,6 @@ export const FuelChart: React.FC<FuelChartProps> = ({ data = [] }) => {
                 strokeWidth={4}
                 fillOpacity={1}
                 fill="url(#colorLiters)"
-                animationDuration={2500}
-              />
-              <Area
-                type="monotone"
-                dataKey="reference"
-                stroke={colors.secondary}
-                strokeWidth={2}
-                strokeDasharray="5 5"
-                fillOpacity={1}
-                fill="url(#colorRef)"
                 animationDuration={2500}
               />
             </AreaChart>

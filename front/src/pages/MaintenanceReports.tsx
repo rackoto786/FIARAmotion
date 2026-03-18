@@ -73,8 +73,9 @@ const MaintenanceReports: React.FC = () => {
             });
             queryClient.invalidateQueries({ queryKey: ['maintenances'] });
             toast({
-                title: "Succès",
+                title: "✔ Succès",
                 description: "Rapport mis à jour avec succès",
+                className: "bg-green-500 text-white"
             });
             setIsEditOpen(false);
         } catch (error) {

@@ -41,6 +41,8 @@ export const VehicleStatusBadge: React.FC<VehicleStatusBadgeProps> = ({ vehicle,
                 label = 'En réparation';
             } else if (vehicle.sous_statut_technique === 'entretien_periodique') {
                 label = 'Entretien périodique';
+            } else if (vehicle.sous_statut_technique === 'pas_de_carburant') {
+                label = 'Pas de carburant';
             }
             break;
 

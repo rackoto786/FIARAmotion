@@ -23,7 +23,9 @@ const Maintenance = lazy(() => import("./pages/Maintenance"));
 const MaintenanceReports = lazy(() => import("./pages/MaintenanceReports"));
 const MaintenanceArchives = lazy(() => import("./pages/MaintenanceArchives"));
 const Fuel = lazy(() => import("./pages/Fuel"));
+const FuelRecharge = lazy(() => import("./pages/FuelRecharge"));
 const FuelYearEndStats = lazy(() => import("./pages/FuelYearEndStats"));
+const FuelRecap = lazy(() => import("./pages/FuelRecap"));
 const Missions = lazy(() => import("./pages/Missions"));
 const MissionHistory = lazy(() => import("./pages/MissionHistory"));
 const Planning = lazy(() => import("./pages/Planning"));
@@ -31,6 +33,7 @@ const Reports = lazy(() => import("./pages/Reports"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Compliance = lazy(() => import("./pages/Compliance"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const SuiviGPS = lazy(() => import("./pages/SuiviGPS"));
 
 const queryClient = new QueryClient();
 
@@ -56,6 +59,26 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   return <Suspense fallback={<LoadingFallback />}>{children}</Suspense>;
 };
+
+// Route accessible uniquement à certains rôles
+const RoleProtectedRoute = ({
+  children,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  allowedRoles: string[];
+}) => {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <LoadingFallback />;
+  if (!user || !allowedRoles.includes(user.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Suspense fallback={<LoadingFallback />}>{children}</Suspense>;
+};
+
+const FUEL_ROLES = ['admin', 'technician', 'direction'];
 
 const PublicRoute = ({ children }: { children: React.ReactNode }) => (
   <Suspense fallback={<LoadingFallback />}>{children}</Suspense>
@@ -108,11 +131,23 @@ const router = createBrowserRouter([
       },
       {
         path: "fuel",
-        element: <Fuel />,
+        element: <RoleProtectedRoute allowedRoles={FUEL_ROLES}><Fuel /></RoleProtectedRoute>,
       },
       {
         path: "fuel/year-end",
-        element: <FuelYearEndStats />,
+        element: <RoleProtectedRoute allowedRoles={FUEL_ROLES}><FuelYearEndStats /></RoleProtectedRoute>,
+      },
+      {
+        path: "fuel/recap",
+        element: <RoleProtectedRoute allowedRoles={FUEL_ROLES}><FuelRecap /></RoleProtectedRoute>,
+      },
+      {
+        path: "fuel/recharge",
+        element: <RoleProtectedRoute allowedRoles={FUEL_ROLES}><FuelRecharge /></RoleProtectedRoute>,
+      },
+      {
+        path: "suivi-gps",
+        element: <RoleProtectedRoute allowedRoles={['admin', 'technician']}><SuiviGPS /></RoleProtectedRoute>,
       },
       {
         path: "missions",

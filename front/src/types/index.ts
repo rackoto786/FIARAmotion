@@ -119,6 +119,7 @@ export interface FuelEntry {
   cout: number;
 
   statut: 'en_attente' | 'valide' | 'rejete';
+  createdAt?: string;
 }
 
 export interface Maintenance {
@@ -150,6 +151,7 @@ export interface Mission {
   id: string;
   reference: string;
   missionnaire?: string;
+  nombreMissionnaires?: number;
   missionnaireRetour?: string;
   vehiculeId: string;
   conducteurId: string;
@@ -165,6 +167,7 @@ export interface Mission {
   state: 'nouveau' | 'planifie' | 'en_cours' | 'termine' | 'annule' | 'rejeter' | 'archive';
   immatriculation?: string;
   createdById?: string;
+  createdByName?: string;
   titre?: string;
   priorite?: 'Haute' | 'Moyenne' | 'Basse' | 'Critique' | 'Faible';
   distancePrevue?: number;
@@ -173,6 +176,8 @@ export interface Mission {
   createdAt?: string;
   numeroOm?: string;
   zone?: 'ville' | 'periferie';
+  type_mission?: string;
+  cr_requis?: boolean;
 }
 
 export interface Planning {
@@ -185,8 +190,10 @@ export interface Planning {
   description: string;
   status: PlanningStatus;
   createdById?: string;
+  createdByName?: string;
   priorite?: number;
   missionnaire?: string;
+  nombreMissionnaires?: number;
   lieuDepart?: string;
   lieuDestination?: string;
   kilometrageDepart?: number;
@@ -197,6 +204,10 @@ export interface Planning {
   mission_reference?: string;
   numeroOm?: string;
   zone?: 'ville' | 'periferie';
+  type_mission?: string;
+  is_recurrent?: boolean;
+  recurrence_jours?: string;
+  recurrence_fin?: string;
 }
 
 export interface ActionLog {
@@ -299,13 +310,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canManageVehicles: false,
     canManageDrivers: false,
     canManageMaintenance: false,
-    canManageFuel: false,
+    canManageFuel: true,
     canManageMissions: false,
     canManagePlanning: false,
     canViewReports: true,
     canApproveRequests: false,
-    canViewLogs: false,
-    canManageCompliance: false,
+    canViewLogs: true,
+    canManageCompliance: true,
     canDeleteMaintenance: false,
   },
   collaborator: {

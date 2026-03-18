@@ -13,8 +13,17 @@ import {
     DialogContent,
     DialogHeader,
     DialogTitle,
+    DialogDescription,
     DialogFooter,
 } from '@/components/ui/dialog';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetFooter,
+} from '@/components/ui/sheet';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,13 +40,7 @@ const MissionHistory: React.FC = () => {
     const [selectedMission, setSelectedMission] = useState<Mission | null>(null);
     const [isViewOpen, setIsViewOpen] = useState(false);
 
-    // CR Mission State
-    const [isCROpen, setIsCROpen] = useState(false);
-    const [crMission, setCrMission] = useState<Mission | null>(null);
-    const [crForm, setCrForm] = useState({
-        kilometrageRetour: 0,
-        missionnaireRetour: ''
-    });
+
 
     const queryClient = useQueryClient();
 
@@ -48,30 +51,7 @@ const MissionHistory: React.FC = () => {
         }
     }, [user, isAuthLoading, navigate]);
 
-    // Update Mission Mutation
-    const updateMissionMutation = useMutation({
-        mutationFn: async (data: { id: string, kilometrageRetour: number, missionnaireRetour: string }) => {
-            const res = await apiClient.put(`/missions/${data.id}`, {
-                kilometrageRetour: data.kilometrageRetour,
-                missionnaireRetour: data.missionnaireRetour
-            });
-            return res.data;
-        },
-        onSuccess: (updatedMission: any) => {
-            queryClient.invalidateQueries({ queryKey: ['missions-history'] });
-            toast.success("Mission mise à jour avec succès", {
-                style: { background: '#22c55e', color: 'white', border: 'none' }
-            });
-            generateMissionPDF(updatedMission as Mission, vehicles.find(v => v.id === (updatedMission as Mission).vehiculeId));
-            setIsCROpen(false);
-        },
-        onError: (error) => {
-            toast.error(`Erreur: ${error.message}`, {
-                style: { background: '#ef4444', color: 'white', border: 'none' }
-            });
-            console.error(error);
-        }
-    });
+
 
     if (isAuthLoading) {
         return <div>Chargement...</div>;
@@ -152,33 +132,7 @@ const MissionHistory: React.FC = () => {
         doc.save(`Mission_${mission.reference}.pdf`);
     };
 
-    const handleOpenCR = (mission: Mission) => {
-        setCrMission(mission);
-        setCrForm({
-            kilometrageRetour: mission.kilometrageRetour || 0,
-            missionnaireRetour: mission.missionnaireRetour || mission.missionnaire || ''
-        });
-        setIsCROpen(true);
-    };
 
-    const handleSaveAndExport = () => {
-        if (!crMission) return;
-
-        // Validation: Kilométrage retour doit être supérieur ou égal au kilométrage départ
-        const kmDepart = crMission.kilometrageDepart || 0;
-        if (crForm.kilometrageRetour < kmDepart) {
-            toast.error(`Le kilométrage retour (${crForm.kilometrageRetour} km) ne peut pas être inférieur au kilométrage de départ (${kmDepart} km).`, {
-                style: { background: '#ef4444', color: 'white', border: 'none' }
-            });
-            return;
-        }
-
-        updateMissionMutation.mutate({
-            id: crMission.id,
-            kilometrageRetour: crForm.kilometrageRetour,
-            missionnaireRetour: crForm.missionnaireRetour
-        });
-    };
 
     const { data: missions = [], isLoading } = useQuery<Mission[]>({
         queryKey: ['missions-history'],
@@ -271,16 +225,7 @@ const MissionHistory: React.FC = () => {
                     <Button variant="ghost" size="sm" onClick={() => { setSelectedMission(mission); setIsViewOpen(true); }}>
                         <Eye className="h-4 w-4 mr-2" /> Détails
                     </Button>
-                    {mission.state === 'termine' && (
-                        <Button
-                            variant="default"
-                            size="sm"
-                            className="bg-purple-600 hover:bg-purple-700 text-white"
-                            onClick={() => handleOpenCR(mission)}
-                        >
-                            <FileText className="h-4 w-4 mr-2" /> Rapport
-                        </Button>
-                    )}
+
                 </div>
             )
         }
@@ -330,9 +275,12 @@ const MissionHistory: React.FC = () => {
 
             {/* Details View Dialog */}
             <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
-                <DialogContent>
+                <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{selectedMission?.reference}</DialogTitle>
+                        <DialogDescription>
+                            Détails complets de la mission #{selectedMission?.reference}
+                        </DialogDescription>
                     </DialogHeader>
                     {selectedMission && (
                         <div className="space-y-4">
@@ -380,40 +328,7 @@ const MissionHistory: React.FC = () => {
                 </DialogContent>
             </Dialog>
 
-            {/* CR Modal */}
-            <Dialog open={isCROpen} onOpenChange={setIsCROpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Rapport de Mission - {crMission?.reference}</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="kilometrageRetour">Kilométrage retour</Label>
-                            <Input
-                                id="kilometrageRetour"
-                                type="number"
-                                value={crForm.kilometrageRetour}
-                                onChange={(e) => setCrForm({ ...crForm, kilometrageRetour: parseInt(e.target.value) || 0 })}
-                            />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="missionnaireRetour">Missionnaire au retour</Label>
-                            <Input
-                                id="missionnaireRetour"
-                                value={crForm.missionnaireRetour}
-                                onChange={(e) => setCrForm({ ...crForm, missionnaireRetour: e.target.value })}
-                                placeholder="Laisser vide si identique"
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsCROpen(false)}>Annuler</Button>
-                        <Button onClick={handleSaveAndExport} disabled={updateMissionMutation.isPending}>
-                            {updateMissionMutation.isPending ? 'Enregistrement...' : 'Valider et Exporter PDF'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+
         </div>
     );
 };

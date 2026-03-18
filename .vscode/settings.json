@@ -1,0 +1,6 @@
+{
+    "python.defaultInterpreterPath": "back/.venv/bin/python",
+    "python.analysis.extraPaths": [
+        "./back"
+    ]
+}

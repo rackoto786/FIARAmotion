@@ -31,6 +31,10 @@ const Login: React.FC = () => {
       navigate('/dashboard');
     } else {
       setError(result.error || 'Identifiants invalides');
+      // Wait 5 seconds then reload the page as requested
+      setTimeout(() => {
+        window.location.reload();
+      }, 5000);
     }
   };
 

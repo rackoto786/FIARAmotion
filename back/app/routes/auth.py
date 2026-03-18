@@ -66,6 +66,9 @@ def login():
 
     user = User.query.filter(db.func.lower(User.email) == email).first()
     
+    if not user or not check_password_hash(user.password, password):
+        return jsonify({"success": False, "error": "Matricule ou mot de passe incorrect"}), 401
+
     # Validation du statut du compte
     if user.status != 'active':
         return jsonify({

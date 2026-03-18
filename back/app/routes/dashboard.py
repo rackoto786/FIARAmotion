@@ -50,7 +50,7 @@ def get_dashboard_stats():
     maintenance_by_type = db.session.query(
         Maintenance.type,
         func.count(Maintenance.id).label('count')
-    ).group_by(Maintenance.type).all()
+    ).filter(~Maintenance.statut.in_(['archive', 'rejete'])).group_by(Maintenance.type).all()
     
     maintenance_chart_data = [{'type': m.type, 'count': m.count} for m in maintenance_by_type]
     
@@ -61,7 +61,7 @@ def get_dashboard_stats():
     ).outerjoin(Mission, Vehicle.id == Mission.vehicule_id
     ).group_by(Vehicle.id, Vehicle.immatriculation
     ).order_by(func.count(Mission.id).desc()
-    ).limit(10).all()
+    ).all()
     
     vehicle_usage_data = [{'vehicle': v.immatriculation, 'missions': v.mission_count} for v in vehicle_usage]
     
@@ -145,10 +145,10 @@ def get_dashboard_stats():
         
         avg_consumption = db.session.query(
             func.avg(FuelEntry.consommation_100)
-        ).filter(FuelEntry.consommation_100.isnot(None)).scalar()
+        ).filter(FuelEntry.consommation_100 > 0, FuelEntry.consommation_100 <= 50).scalar()
 
         return jsonify({
-            'role': 'admin',
+            'role': user.role,
             'totalVehicules': total_vehicles,
             'vehiculesEnService': vehicles_in_service,
             'vehiculesEnMaintenance': vehicles_in_maintenance,

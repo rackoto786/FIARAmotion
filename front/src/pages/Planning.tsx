@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, Trash2, Pencil, Search, Check, X, Archive, Clock, MapPin, Wrench, Calendar, Car, ChevronLeft, ChevronRight, LayoutList, CalendarDays, Library, Zap, Settings, Code, GraduationCap, UserCheck, ShoppingCart, Users, RefreshCw, AlertCircle, Truck, FileText, ArrowRight, Hash, Info, User, History } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { PLANNING_STATUS_LABELS, PlanningStatus } from '@/types';
+import { PLANNING_STATUS_LABELS, PlanningStatus, Mission } from '@/types';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { cn, formatDateFr } from "@/lib/utils";
 import {
@@ -18,6 +18,14 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+} from '@/components/ui/sheet';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -31,7 +39,13 @@ import {
 import { YearView } from '@/components/planning/YearView';
 import { MonthView } from '@/components/planning/MonthView';
 import { DayTimelineView } from '@/components/planning/DayTimelineView';
+import { DayDriverTimelineView } from '@/components/planning/DayDriverTimelineView';
+import { DriverDetailsSheet } from '@/components/planning/DriverDetailsSheet';
+import { MissionDetailSheet } from '@/components/planning/MissionDetailSheet';
+import { AssignMissionDialog } from '@/components/planning/AssignMissionDialog';
 import KanbanView from '@/components/planning/KanbanView';
+import { StatsCard } from '@/components/dashboard/StatsCard';
+import { RescheduleMissionDialog } from '@/components/planning/RescheduleMissionDialog';
 
 export const typeConfig: any = {
   bibliotheque_mobile: { label: 'Déploiement bibliothèque mobile', icon: Library },
@@ -98,6 +112,26 @@ const Planning: React.FC = () => {
   const [isDriverDialogOpen, setIsDriverDialogOpen] = useState(false);
   const [driverFilter, setDriverFilter] = useState<string | null>(null);
 
+  // Driver Details Sheet state
+  const [isDriverSheetOpen, setIsDriverSheetOpen] = useState(false);
+  const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+  const [isAssignMissionOpen, setIsAssignMissionOpen] = useState(false);
+
+  // Mission Detail Sheet state (monthly view)
+  const [selectedMission, setSelectedMission] = useState<any>(null);
+  const [isMissionSheetOpen, setIsMissionSheetOpen] = useState(false);
+  const [isRescheduleDialogOpen, setIsRescheduleDialogOpen] = useState(false);
+  const [reschedulingMission, setReschedulingMission] = useState<any>(null);
+
+  // Fetch real dashboard stats from API
+  const { data: stats } = useQuery({
+    queryKey: ['dashboardStats'],
+    queryFn: async () => {
+      const res = await apiClient.get<any>('/dashboard/stats');
+      return res.data;
+    },
+  });
+
   // Status filter state
   const [statusFilter, setStatusFilter] = useState<'all' | 'en_attente' | 'acceptee' | 'annulee' | 'rejetee' | 'historique'>('all');
 
@@ -111,16 +145,18 @@ const Planning: React.FC = () => {
     status: 'en_attente' as PlanningStatus,
     // Mission fields
     missionnaire: '',
+    nombreMissionnaires: 1,
     lieuDepart: 'CAMPUS',
     lieuDestination: '',
-    kilometrageDepart: '',
     titre: '',
     priorite: 'Moyenne' as any,
-    distancePrevue: 0,
-    distancePrevue: 0,
     destinations: [''] as string[],
     numeroOm: '',
-    zone: 'ville' as 'ville' | 'periferie'
+    zone: 'ville' as 'ville' | 'periferie',
+    type_mission: 'standard',
+    is_recurrent: false,
+    recurrence_jours: '',
+    recurrence_fin: ''
   });
 
   // Queries
@@ -144,6 +180,44 @@ const Planning: React.FC = () => {
     refetchInterval: 60000 // Refresh every minute
   });
 
+  // Fetch missions to check for active missions for the current user (blocking new requests)
+  const { data: missions = [] } = useQuery({
+    queryKey: ['missions'],
+    queryFn: async () => {
+      const response = await apiClient.get<Mission[]>('/missions');
+      return response.data || [];
+    },
+    enabled: !!user,
+  });
+
+  const isAdmin = user?.role === 'admin';
+  const isTechnician = user?.role === 'technician';
+  const isAdminOrTech = isAdmin || isTechnician;
+  const isDriver = user?.role === 'driver';
+
+  // Bloquer nouvelle réservation supprimé à la demande de l'utilisateur
+  const hasActiveMission = false;
+
+  // Find current driver record if any (Memoized for performance)
+  const currentDriver = React.useMemo(() => {
+    if (!isDriver || !drivers.length) return null;
+    const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/_.*$/, "").trim();
+    const userName = normalize(user?.name || '');
+    const profilEmail = (user as any)?.profileEmail;
+
+    return drivers.find((d: any) => {
+      if (profilEmail && d.email === profilEmail) return true;
+      const driverFullNom = normalize(d.nom + ' ' + d.prenom);
+      const driverFullPrenom = normalize(d.prenom + ' ' + d.nom);
+      return driverFullNom === userName || driverFullPrenom === userName || normalize(d.nom) === userName || normalize(d.prenom) === userName;
+    });
+  }, [isDriver, drivers, user?.name, (user as any)?.profileEmail]);
+
+  // Pour les conducteurs, ne montrer que les réservations qui leur sont attribuées
+  const driverFilteredPlanningItems = isDriver
+    ? planningItems.filter((p: any) => p.conducteurId === currentDriver?.id)
+    : planningItems;
+
   console.log('🔄 Rendering Planning component with', planningItems.length, 'items');
 
   // Mutations
@@ -152,8 +226,8 @@ const Planning: React.FC = () => {
     onSuccess: async () => {
       await queryClient.resetQueries({ queryKey: ['planning'] });
       toast({
-        title: "Succès",
-        description: "Réservation créée avec succès",
+        title: "✔ Réservation créée",
+        description: "Opération effectuée avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"
       });
@@ -170,7 +244,7 @@ const Planning: React.FC = () => {
     onSuccess: async () => {
       await queryClient.resetQueries({ queryKey: ['planning'] });
       toast({
-        title: "Succès",
+        title: "✔ Succès",
         description: "Réservation mise à jour",
         variant: "default",
         className: "bg-green-500 text-white"
@@ -188,7 +262,7 @@ const Planning: React.FC = () => {
     onSuccess: async () => {
       await queryClient.resetQueries({ queryKey: ['planning'] });
       toast({
-        title: "Succès",
+        title: "✔ Opération effectuée",
         description: "Réservation supprimée",
         variant: "default",
         className: "bg-green-500 text-white"
@@ -209,23 +283,33 @@ const Planning: React.FC = () => {
       type: 'mission',
       description: '',
       status: 'en_attente' as PlanningStatus,
-      missionnaire: '',
+      missionnaire: user?.name || '',
+      nombreMissionnaires: 1,
       lieuDepart: 'CAMPUS',
       lieuDestination: '',
-      kilometrageDepart: '',
       titre: '',
       priorite: 'Moyenne',
-      distancePrevue: 0,
-      distancePrevue: 0,
       destinations: [''],
       numeroOm: '',
-      zone: 'ville'
+      zone: 'ville',
+      type_mission: 'standard',
+      is_recurrent: false,
+      recurrence_jours: '',
+      recurrence_fin: ''
     });
   };
 
   const handleCreateClick = () => {
     resetForm();
     setIsViewMode(false);
+    // For driver: pre-fill conducteurId with their own driver record
+    if (isDriver && currentDriver) {
+      setFormData(prev => ({ 
+        ...prev, 
+        conducteurId: currentDriver.id, 
+        vehiculeId: currentDriver.vehiculeAssigne || prev.vehiculeId 
+      }));
+    }
     setIsDialogOpen(true);
   };
 
@@ -253,16 +337,23 @@ const Planning: React.FC = () => {
       status: item.status,
       // Handle potential existing mission data if linked
       missionnaire: item.missionnaire || '',
+      nombreMissionnaires: item.nombreMissionnaires || 1,
       lieuDepart: item.lieuDepart || 'CAMPUS',
       lieuDestination: item.lieuDestination || '',
-      kilometrageDepart: item.kilometrage_depart?.toString() || item.kilometrageDepart?.toString() || '',
       titre: item.titre || '',
       priorite: item.priorite_label || 'Moyenne',
-      distancePrevue: item.distancePrevue || 0,
-      distancePrevue: item.distancePrevue || 0,
-      destinations: item.trajet ? item.trajet.split(' --> ') : [item.lieuDestination || ''],
+      destinations: (() => {
+        const steps = item.trajet
+          ? item.trajet.split(' --> ').filter((d: string) => d !== (item.lieuDepart || 'CAMPUS'))
+          : [item.lieuDestination || ''];
+        return steps.length > 0 ? steps : [''];
+      })(),
       numeroOm: item.numeroOm || '',
-      zone: item.zone || 'ville'
+      zone: item.zone || 'ville',
+      type_mission: item.type_mission || 'standard',
+      is_recurrent: item.is_recurrent || false,
+      recurrence_jours: item.recurrence_jours || '',
+      recurrence_fin: item.recurrence_fin ? item.recurrence_fin.slice(0, 10) : ''
     });
     setIsViewMode(true);
     setIsDialogOpen(true);
@@ -287,6 +378,62 @@ const Planning: React.FC = () => {
 
     if (editingItem && confirmed) {
       deleteMutation.mutate(editingItem.id);
+    }
+  };
+
+  const handleDeleteMany = async (ids: string[]) => {
+    const confirmed = await confirm({
+      title: "Supprimer plusieurs réservations",
+      description: `Êtes-vous sûr de vouloir supprimer ces ${ids.length} réservations ?`,
+      confirmText: "Supprimer",
+      variant: "destructive"
+    });
+
+    if (confirmed) {
+      try {
+        await Promise.all(ids.map(id => apiClient.delete(`/planning/${id}`)));
+        await queryClient.resetQueries({ queryKey: ['planning'] });
+        toast({
+          title: "Action réussie",
+          description: `${ids.length} réservations supprimées avec succès`,
+          variant: "default",
+          className: "bg-green-500 text-white"
+        });
+      } catch (error) {
+        toast({
+          title: "Erreur",
+          description: "Une erreur est survenue lors de la suppression groupée",
+          variant: "destructive"
+        });
+      }
+    }
+  };
+
+  const handleApproveMany = async (ids: string[]) => {
+    const confirmed = await confirm({
+      title: "Accepter plusieurs réservations",
+      description: `Voulez-vous accepter ces ${ids.length} réservations sélectionnées ?`,
+      confirmText: "Accepter",
+      variant: "default"
+    });
+
+    if (confirmed) {
+      try {
+        await apiClient.post('/planning/bulk-status-update', { ids, status: 'acceptee' });
+        await queryClient.resetQueries({ queryKey: ['planning'] });
+        toast({
+          title: "Action réussie",
+          description: `${ids.length} réservations ont été acceptées`,
+          variant: "default",
+          className: "bg-emerald-500 text-white"
+        });
+      } catch (error) {
+        toast({
+          title: "Erreur",
+          description: "Une erreur est survenue lors de la validation groupée",
+          variant: "destructive"
+        });
+      }
     }
   };
 
@@ -346,6 +493,7 @@ const Planning: React.FC = () => {
   const [vehicleTypeFilter, setVehicleTypeFilter] = useState<string>('all');
   // View state
   const [viewMode, setViewMode] = useState<'day' | 'week' | 'month' | 'year' | 'kanban'>('week');
+  const [planningMode, setPlanningMode] = useState<'vehicle' | 'driver'>('vehicle');
 
   // Derived State
   const today = new Date().toISOString().split('T')[0];
@@ -381,7 +529,7 @@ const Planning: React.FC = () => {
   }, [selectedDate, viewMode]);
 
   const getPlanningsForDate = (vehicleId: string, date: string) => {
-    return planningItems
+    return driverFilteredPlanningItems
       .filter((p: any) =>
         p.vehiculeId === vehicleId &&
         ['acceptee', 'en_attente'].includes(p.status) &&
@@ -397,6 +545,15 @@ const Planning: React.FC = () => {
   };
 
   const filteredVehicles = useMemo(() => {
+    // For drivers: show vehicles from their assigned plannings OR their explicitly assigned vehicle
+    if (isDriver) {
+      const driverVehicleIds = new Set(driverFilteredPlanningItems.map((p: any) => p.vehiculeId));
+      if (currentDriver?.vehiculeAssigne) {
+        driverVehicleIds.add(currentDriver.vehiculeAssigne);
+      }
+      return vehicles.filter((v: any) => driverVehicleIds.has(v.id));
+    }
+
     const baseFilter = vehicles.filter((v: any) => {
       const term = searchTerm.toLowerCase();
       const driver = drivers.find((d: any) => d.vehiculeAssigne === v.id);
@@ -422,7 +579,7 @@ const Planning: React.FC = () => {
       const vehicleIdsInFilter = new Set(baseFilter.map((v: any) => v.id));
 
       // Find accepted plannings for the selected date
-      const acceptedPlanningsForDate = planningItems.filter((p: any) => {
+      const acceptedPlanningsForDate = driverFilteredPlanningItems.filter((p: any) => {
         if (p.status?.toLowerCase() !== 'acceptee') return false;
 
         const itemStartDate = p.dateDebut.split('T')[0];
@@ -442,42 +599,27 @@ const Planning: React.FC = () => {
       // Add these vehicles to the list
       const additionalVehicles = vehicles.filter((v: any) => additionalVehicleIds.has(v.id));
 
-      console.log('🔍 Day View Vehicle Filter Enhancement:');
-      console.log('  Base filtered vehicles:', baseFilter.length);
-      console.log('  Additional vehicles with accepted plannings:', additionalVehicles.length);
-      console.log('  Total vehicles shown:', baseFilter.length + additionalVehicles.length);
-      console.log('  DEBUG - Selected date:', selectedDate);
-      console.log('  DEBUG - Total planning items from API:', planningItems.length);
-      console.log('  DEBUG - Accepted plannings for date:', acceptedPlanningsForDate.length);
-      if (acceptedPlanningsForDate.length > 0) {
-        console.log('  DEBUG - Accepted planning details:', acceptedPlanningsForDate.map(p => ({
-          id: p.id,
-          vehicleId: p.vehiculeId,
-          start: p.dateDebut,
-          end: p.dateFin
-        })));
-      }
       return [...baseFilter, ...additionalVehicles];
     }
 
     return baseFilter;
-  }, [vehicles, searchTerm, vehicleTypeFilter, drivers, viewMode, selectedDate, planningItems]);
+  }, [vehicles, searchTerm, vehicleTypeFilter, drivers, viewMode, selectedDate, driverFilteredPlanningItems, isDriver]);
 
   // Filter plannings by status
   const filteredPlanningsByStatus = useMemo(() => {
-    if (statusFilter === 'all') return planningItems;
+    if (statusFilter === 'all') return driverFilteredPlanningItems;
 
     if (statusFilter === 'historique') {
       // Vue historique : uniquement les réservations clôturées, triées par date décroissante
-      return planningItems
+      return driverFilteredPlanningItems
         .filter((p: any) => p.status === 'cloturee')
         .sort((a: any, b: any) =>
           new Date(b.dateDebut).getTime() - new Date(a.dateDebut).getTime()
         );
     }
 
-    return planningItems.filter((p: any) => p.status === statusFilter);
-  }, [planningItems, statusFilter]);
+    return driverFilteredPlanningItems.filter((p: any) => p.status === statusFilter);
+  }, [driverFilteredPlanningItems, statusFilter]);
 
   const planningByVehicle = filteredVehicles.map((vehicle: any) => ({
     vehicle,
@@ -562,7 +704,7 @@ const Planning: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Planning"
-        description="Vue d'ensemble des planifications"
+        description="Vue d'overview des planifications"
         icon={Calendar}
         actions={
           <div className="flex gap-2">
@@ -575,13 +717,48 @@ const Planning: React.FC = () => {
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
-            <Button className="gap-2" onClick={handleCreateClick}>
+            <Button
+              className="gap-2"
+              onClick={handleCreateClick}
+            >
               <Plus className="h-4 w-4" />
               Nouvelle réservation
             </Button>
           </div>
         }
       />
+
+      {/* Selection Tabs */}
+      <div className="flex items-center gap-1 mb-6 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl w-fit border border-slate-200 dark:border-zinc-800 shadow-inner">
+        <Button
+          variant={planningMode === 'driver' ? "default" : "ghost"}
+          size="sm"
+          onClick={() => {
+            setPlanningMode('driver');
+            setViewMode('day');
+          }}
+          className={cn(
+            "rounded-lg px-6 font-bold text-xs uppercase tracking-widest transition-all",
+            planningMode === 'driver' ? "bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-md border-none" : "text-slate-500 hover:text-slate-700"
+          )}
+        >
+          Planning Chauffeurs
+        </Button>
+        <Button
+          variant={planningMode === 'vehicle' ? "default" : "ghost"}
+          size="sm"
+          onClick={() => setPlanningMode('vehicle')}
+          className={cn(
+            "rounded-lg px-6 font-bold text-xs uppercase tracking-widest transition-all",
+            planningMode === 'vehicle' ? "bg-white dark:bg-zinc-800 text-teal-600 dark:text-teal-400 shadow-md border-none" : "text-slate-500 hover:text-slate-700"
+          )}
+        >
+          Planning Véhicules
+        </Button>
+      </div>
+
+
+
 
       {/* New Navigation Header matching design */}
       <div className="flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">
@@ -721,17 +898,19 @@ const Planning: React.FC = () => {
         </CardContent>
       </Card>
 
-      {viewMode === 'kanban' && (
-        <div className="bg-white/50 dark:bg-slate-900/40 backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-2xl p-4 mb-6 shadow-sm dark:shadow-2xl overflow-x-auto">
-          <StatusTabs
-            activeTab={statusFilter}
-            onTabChange={(tab) => {
-              setStatusFilter(tab as any);
-              setViewMode('kanban');
-            }}
-          />
-        </div>
-      )}
+      {
+        viewMode === 'kanban' && (
+          <div className="bg-white/50 dark:bg-slate-900/40 backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-2xl p-4 mb-6 shadow-sm dark:shadow-2xl overflow-x-auto">
+            <StatusTabs
+              activeTab={statusFilter}
+              onTabChange={(tab) => {
+                setStatusFilter(tab as any);
+                setViewMode('kanban');
+              }}
+            />
+          </div>
+        )
+      }
 
       {
         viewMode === 'kanban' ? (
@@ -741,6 +920,9 @@ const Planning: React.FC = () => {
             vehicles={vehicles}
             drivers={drivers}
             onEditClick={handleEditClick}
+            onDeleteMany={handleDeleteMany}
+            onApproveMany={handleApproveMany}
+            canDelete={isAdminOrTech}
           />
         ) : viewMode === 'year' ? (
           <div className="space-y-4">
@@ -765,7 +947,7 @@ const Planning: React.FC = () => {
               <CardContent>
                 <YearView
                   year={new Date(selectedDate).getFullYear()}
-                  planningItems={planningItems}
+                  planningItems={driverFilteredPlanningItems}
                   vehicles={vehicles}
                   drivers={drivers}
                   driverFilter={driverFilter}
@@ -784,22 +966,29 @@ const Planning: React.FC = () => {
           <div className="space-y-4">
             <MonthView
               currentDate={selectedDate}
-              planningItems={planningItems}
+              planningItems={driverFilteredPlanningItems}
               onDateClick={(date) => {
                 setSelectedDate(date);
                 setViewMode('day');
               }}
               onPrevMonth={handlePrev}
               onNextMonth={handleNext}
+              onMissionClick={(mission) => {
+                setSelectedMission(mission);
+                setIsMissionSheetOpen(true);
+              }}
             />
           </div>
         ) : viewMode === 'day' ? (
           <div className="space-y-4 overflow-x-auto custom-scrollbar rounded-xl">
             {(() => {
               // Dans la vue jour, on garde l'affichage des plannings acceptés pour ce jour
-              const filteredByStatus = planningItems.filter((p: any) => p.status?.toLowerCase() === 'acceptee');
+              // Dans la vue jour, on affiche les plannings acceptés ET planifiés
+              const filteredByStatus = driverFilteredPlanningItems.filter((p: any) =>
+                ['acceptee', 'planifie'].includes(p.status?.toLowerCase())
+              );
 
-              return (
+              return planningMode === 'vehicle' ? (
                 <DayTimelineView
                   selectedDate={selectedDate}
                   vehicles={filteredVehicles}
@@ -814,6 +1003,31 @@ const Planning: React.FC = () => {
                       dateDebut: `${selectedDate}T${hour.toString().padStart(2, '0')}:00`,
                       dateFin: `${selectedDate}T${(hour + 1).toString().padStart(2, '0')}:00`
                     }));
+                  }}
+                />
+              ) : (
+                <DayDriverTimelineView
+                  selectedDate={selectedDate}
+                  drivers={drivers}
+                  planningItems={filteredByStatus}
+                  vehicles={vehicles}
+                  typeConfig={typeConfig}
+                  onEditClick={handleEditClick}
+                  onCellClick={(driverId, hour) => {
+                    // Logic to handle click for driver view
+                    // We might need to select a vehicle or stay generic
+                    setEditingItem(null);
+                    setIsDialogOpen(true);
+                    setFormData({
+                      ...resetForm(),
+                      conducteurId: driverId,
+                      dateDebut: `${selectedDate}T${hour.toString().padStart(2, '0')}:00`,
+                      dateFin: `${selectedDate}T${(hour + 1).toString().padStart(2, '0')}:00`
+                    });
+                  }}
+                  onDriverClick={(driverId) => {
+                    setSelectedDriverId(driverId);
+                    setIsDriverSheetOpen(true);
                   }}
                 />
               );
@@ -878,7 +1092,8 @@ const Planning: React.FC = () => {
                                         key={planning.id}
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          handleEditClick(planning);
+                                          setSelectedMission(planning);
+                                          setIsMissionSheetOpen(true);
                                         }}
                                         className={cn(
                                           "h-4 w-full rounded-md border text-[10px] flex items-center px-2 cursor-pointer transition-all hover:scale-[1.02] shadow-sm relative overflow-hidden text-white",
@@ -913,8 +1128,14 @@ Desc: ${planning.description}
                                           ) : planning.status === 'rejetee' ? (
                                             <X className="h-2.5 w-2.5 shrink-0 text-red-200" />
                                           ) : null}
+                                          {planning.type_mission === 'achat' && (
+                                            <span className="inline-block bg-blue-700 text-white text-[7px] px-0.5 rounded shrink-0">A</span>
+                                          )}
+                                          {planning.is_recurrent && (
+                                            <span className="inline-block bg-orange-500 text-white text-[7px] px-0.5 rounded shrink-0">↺</span>
+                                          )}
                                           <span className="font-bold truncate pointer-events-none uppercase text-[8px] tracking-tighter">
-                                            {planning.description || config?.label} {planning.conducteurId && `| ${drivers.find((d: any) => d.id === planning.conducteurId)?.prenom}`}
+                                            {planning.titre || planning.description || config?.label} {planning.conducteurId && `| ${drivers.find((d: any) => d.id === planning.conducteurId)?.prenom}`}
                                           </span>
                                         </div>
                                       </div>
@@ -978,13 +1199,13 @@ Desc: ${planning.description}
         </DialogContent>
       </Dialog>
 
-      {/* Dialog Form */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 gap-0 bg-white dark:bg-zinc-950">
+      {/* Mission Creation/Edit Sheet */}
+      <Sheet open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <SheetContent side="right" className="sm:max-w-[700px] w-full p-0 gap-0 bg-white dark:bg-zinc-950 overflow-y-auto custom-scrollbar border-l border-slate-200 dark:border-zinc-800 shadow-xl">
           {isViewMode && editingItem ? (
             <div className="flex flex-col h-full animate-in fade-in zoom-in-95 duration-200">
               {/* Header */}
-              <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
+              <SheetHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
                 <div className="flex justify-between items-start">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
@@ -1016,7 +1237,7 @@ Desc: ${planning.description}
                     {PLANNING_STATUS_LABELS[editingItem.status as PlanningStatus] || editingItem.status}
                   </div>
                 </div>
-              </DialogHeader>
+              </SheetHeader>
 
               {/* Content */}
               <div className="p-6 space-y-8">
@@ -1049,6 +1270,16 @@ Desc: ${planning.description}
                       <div>
                         <Label className="text-xs text-slate-500 uppercase font-black tracking-widest">Missionnaire(s)</Label>
                         <p className="text-slate-800 dark:text-slate-200 font-bold text-lg mt-0.5">{editingItem.missionnaire || "N/A"}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-4">
+                      <div className="mt-1 p-2.5 bg-orange-500/10 rounded-xl text-orange-600 dark:text-orange-400">
+                        <UserCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <Label className="text-xs text-slate-500 uppercase font-black tracking-widest">Demandé par</Label>
+                        <p className="text-slate-800 dark:text-slate-200 font-bold text-lg mt-0.5">{editingItem.createdByName || "Système"}</p>
                       </div>
                     </div>
 
@@ -1122,11 +1353,6 @@ Desc: ${planning.description}
                       <MapPin className="w-4 h-4 text-emerald-500" />
                       <span>Itinéraire & Destinations</span>
                     </div>
-                    {editingItem.distancePrevue && (
-                      <Badge variant="outline" className="font-mono text-emerald-600 bg-emerald-500/5 border-emerald-500/20">
-                        Total: {editingItem.distancePrevue} km
-                      </Badge>
-                    )}
                   </div>
 
                   <div className="relative pl-6 space-y-6 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-gradient-to-b before:from-blue-500 before:via-teal-500 before:to-emerald-500 before:rounded-full">
@@ -1176,106 +1402,105 @@ Desc: ${planning.description}
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
 
-                  {editingItem.kilometrageDepart && (
-                    <div className="mt-8 pt-6 border-t border-slate-200 dark:border-white/5 flex items-center justify-between px-2">
-                      <div className="flex items-center gap-2">
-                        <History className="w-4 h-4 text-slate-400" />
-                        <span className="text-xs text-slate-500 font-medium">Compteur au départ :</span>
-                      </div>
-                      <span className="text-sm font-black font-mono text-slate-700 dark:text-slate-300">
-                        {editingItem.kilometrageDepart.toLocaleString()} KM
-                      </span>
-                    </div>
+              {/* Description Box */}
+              {editingItem.description && (
+                <div className="relative group">
+                  <div className="absolute -inset-1 bg-gradient-to-r from-slate-200 to-blue-200 dark:from-white/5 dark:to-white/5 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
+                  <div className="relative bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-slate-100 dark:border-white/5">
+                    <Label className="text-xs text-slate-400 uppercase font-bold tracking-widest mb-3 flex items-center gap-2">
+                      <FileText className="w-3.5 h-3.5" /> Remarques complémentaires
+                    </Label>
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed italic pr-4 italic">
+                      &ldquo;{editingItem.description}&rdquo;
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Footer Operations */}
+              <SheetFooter className="gap-4 sm:justify-between flex-col sm:flex-row pt-6 border-t border-slate-100 dark:border-zinc-800">
+                <div className="flex gap-2 flex-wrap justify-center sm:justify-start">
+                  {permissions?.canManagePlanning && (
+                    <>
+                      {editingItem.status === 'en_attente' && (
+                        <>
+                          <Button
+                            variant="default"
+                            size="sm"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/20 px-6"
+                            onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'acceptee' } })}
+                          >
+                            <Check className="h-4 w-4 mr-2" /> Accepter
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="px-6 shadow-lg shadow-rose-500/20"
+                            onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'rejetee' } })}
+                          >
+                            <X className="h-4 w-4 mr-2" /> Rejeter
+                          </Button>
+                        </>
+                      )}
+
+                      {editingItem.status === 'acceptee' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 px-6"
+                          onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'cloturee' } })}
+                        >
+                          <Archive className="h-4 w-4 mr-2" /> Clôturer
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {/* Bouton Supprimer : côté gauche, uniquement admin/technician */}
+                  {(user?.role === 'admin' || user?.role === 'technician') && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className="gap-2 shadow-lg shadow-rose-500/20"
+                      onClick={handleDelete}
+                    >
+                      <Trash2 className="w-4 h-4" /> Supprimer la réservation
+                    </Button>
                   )}
                 </div>
 
-                {/* Description Box */}
-                {editingItem.description && (
-                  <div className="relative group">
-                    <div className="absolute -inset-1 bg-gradient-to-r from-slate-200 to-blue-200 dark:from-white/5 dark:to-white/5 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
-                    <div className="relative bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-slate-100 dark:border-white/5">
-                      <Label className="text-xs text-slate-400 uppercase font-bold tracking-widest mb-3 flex items-center gap-2">
-                        <FileText className="w-3.5 h-3.5" /> Remarques complémentaires
-                      </Label>
-                      <p className="text-slate-600 dark:text-slate-400 leading-relaxed italic pr-4 italic">
-                        &ldquo;{editingItem.description}&rdquo;
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Footer Operations */}
-                <DialogFooter className="gap-4 sm:justify-between flex-col sm:flex-row pt-6 border-t border-slate-100 dark:border-zinc-800">
-                  <div className="flex gap-2 flex-wrap justify-center sm:justify-start">
-                    {permissions?.canManagePlanning && (
-                      <>
-                        {editingItem.status === 'en_attente' && (
-                          <>
-                            <Button
-                              variant="default"
-                              size="sm"
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/20 px-6"
-                              onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'acceptee' } })}
-                            >
-                              <Check className="h-4 w-4 mr-2" /> Accepter
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              className="px-6 shadow-lg shadow-rose-500/20"
-                              onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'rejetee' } })}
-                            >
-                              <X className="h-4 w-4 mr-2" /> Rejeter
-                            </Button>
-                          </>
-                        )}
-
-                        {editingItem.status === 'acceptee' && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 px-6"
-                            onClick={() => updateMutation.mutate({ id: editingItem.id, data: { status: 'cloturee' } })}
-                          >
-                            <Archive className="h-4 w-4 mr-2" /> Clôturer
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex gap-3 justify-center sm:justify-end">
-                    {(user?.role === 'admin' || user?.role === 'technician') && (
-                      <Button
-                        variant="outline"
-                        onClick={() => setIsViewMode(false)}
-                        className="gap-2 border-slate-200 dark:border-white/10 hover:bg-teal-500 hover:text-white hover:border-teal-500 transition-all duration-300"
-                      >
-                        <Pencil className="w-4 h-4" /> Modifier
-                      </Button>
-                    )}
+                <div className="flex gap-3 justify-center sm:justify-end">
+                  {(user?.role === 'admin' || user?.role === 'technician') && (
                     <Button
-                      variant="ghost"
-                      onClick={() => setIsDialogOpen(false)}
-                      className="text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"
+                      variant="outline"
+                      onClick={() => setIsViewMode(false)}
+                      className="gap-2 border-slate-200 dark:border-white/10 hover:bg-teal-500 hover:text-white hover:border-teal-500 transition-all duration-300"
                     >
-                      Fermer
+                      <Pencil className="w-4 h-4" /> Modifier
                     </Button>
-                  </div>
-                </DialogFooter>
-              </div>
+                  )}
+                  <Button
+                    variant="ghost"
+                    onClick={() => setIsDialogOpen(false)}
+                    className="text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"
+                  >
+                    Fermer
+                  </Button>
+                </div>
+              </SheetFooter>
             </div>
           ) : (
             <>
-              <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
-                <DialogTitle className="text-xl font-bold flex flex-col gap-1">
+              <SheetHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
+                <SheetTitle className="text-xl font-bold flex flex-col gap-1">
                   <span>{editingItem ? 'Modifier la réservation' : 'Nouvelle réservation'}</span>
-                  <DialogDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                  <SheetDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
                     {editingItem ? 'Mettez à jour les détails de la réservation.' : 'Remplissez les informations pour créer une mission et sa réservation.'}
-                  </DialogDescription>
-                </DialogTitle>
-              </DialogHeader>
+                  </SheetDescription>
+                </SheetTitle>
+              </SheetHeader>
 
               <form onSubmit={handleSubmit} className="p-6 space-y-6">
                 {/* Section 1: Informations */}
@@ -1307,23 +1532,62 @@ Desc: ${planning.description}
                           <SelectItem value="CA">CA</SelectItem>
                           <SelectItem value="DMM">DMM</SelectItem>
                           <SelectItem value="Visiteur">Visiteur</SelectItem>
+                          <SelectItem value="Autre">Autre</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
+
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-500 uppercase">Priorité (Automatique)</Label>
-                      <Select value={formData.priorite} disabled>
-                        <SelectTrigger className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500 opacity-100 cursor-not-allowed">
-                          <SelectValue placeholder="Sélectionner" />
+                      <Label className="text-xs font-semibold text-slate-500 uppercase">Type de mission</Label>
+                      <Select
+                        value={formData.type_mission}
+                        onValueChange={(val) => {
+                          setFormData({
+                            ...formData,
+                            type_mission: val,
+                            // Special logic for "achat": auto-select Tue/Fri recurrence if desired, 
+                            // but let's just default the title if not set
+                            titre: val === 'achat' ? 'Achat' : formData.titre
+                          });
+                        }}
+                      >
+                        <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800">
+                          <SelectValue placeholder="Type" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Haute">Haute</SelectItem>
-                          <SelectItem value="Moyenne">Moyenne</SelectItem>
-                          <SelectItem value="Basse">Basse</SelectItem>
-                          <SelectItem value="Faible">Faible</SelectItem>
-                          <SelectItem value="Critique">Critique</SelectItem>
+                          <SelectItem value="standard">Standard</SelectItem>
+                          <SelectItem value="achat">Achat (Sans CR)</SelectItem>
+                          <SelectItem value="transfert">Transfert</SelectItem>
+                          <SelectItem value="autre">Autre</SelectItem>
                         </SelectContent>
                       </Select>
+                    </div>
+                    {(user?.role === 'admin' || user?.role === 'technician') && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-500 uppercase">Priorité (Automatique)</Label>
+                        <Select value={formData.priorite} disabled>
+                          <SelectTrigger className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500 opacity-100 cursor-not-allowed">
+                            <SelectValue placeholder="Sélectionner" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Haute">Haute</SelectItem>
+                            <SelectItem value="Moyenne">Moyenne</SelectItem>
+                            <SelectItem value="Basse">Basse</SelectItem>
+                            <SelectItem value="Faible">Faible</SelectItem>
+                            <SelectItem value="Critique">Critique</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 col-span-2">
+                      <Label className="text-xs font-semibold text-slate-500 uppercase">Description de la mission</Label>
+                      <Input
+                        value={formData.description}
+                        onChange={e => setFormData({ ...formData, description: e.target.value })}
+                        placeholder="Ex: Livraison de documents administratifs..."
+                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
+                      />
                     </div>
 
                     <div className="space-y-1.5">
@@ -1336,8 +1600,8 @@ Desc: ${planning.description}
                           <SelectValue placeholder="Sélectionner la zone" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="ville">En ville</SelectItem>
-                          <SelectItem value="periferie">Périphérie</SelectItem>
+                          <SelectItem value="ville">En ville(F1)</SelectItem>
+                          <SelectItem value="periferie">Périphérie(En dehors de F1)</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -1355,6 +1619,18 @@ Desc: ${planning.description}
                         />
                       </div>
                     )}
+
+                    <div className="space-y-1.5 flex flex-col justify-end">
+                      <Label className="text-xs font-semibold text-slate-500 uppercase">Nombre des missionnaires *</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={formData.nombreMissionnaires}
+                        onChange={e => setFormData({ ...formData, nombreMissionnaires: parseInt(e.target.value) || 1 })}
+                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500 h-10"
+                        required
+                      />
+                    </div>
 
                     <div className="space-y-1.5 col-span-2">
                       <Label className="text-xs font-semibold text-slate-500 uppercase">Missionnaire(s) *</Label>
@@ -1377,21 +1653,37 @@ Desc: ${planning.description}
                   <div className="grid grid-cols-2 gap-5">
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-slate-500 uppercase">Véhicule *</Label>
-                      <Select value={formData.vehiculeId} onValueChange={v => setFormData({ ...formData, vehiculeId: v })}>
-                        <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                        <SelectContent>
-                          {vehicles.map((v: any) => (<SelectItem key={v.id} value={v.id}>{v.immatriculation || v.matricule} - {v.marque}</SelectItem>))}
-                        </SelectContent>
-                      </Select>
+                      {isDriver && formData.vehiculeId ? (
+                        <Input
+                          value={(() => { const v = vehicles.find((veh: any) => veh.id === formData.vehiculeId); return v ? `${v.immatriculation || v.matricule} - ${v.marque}` : ''; })()}
+                          readOnly
+                          className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
+                        />
+                      ) : (
+                        <Select value={formData.vehiculeId} onValueChange={v => setFormData({ ...formData, vehiculeId: v })} disabled={!(user?.role === 'admin' || user?.role === 'technician')}>
+                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                          <SelectContent>
+                            {vehicles.map((v: any) => (<SelectItem key={v.id} value={v.id}>{v.immatriculation || v.matricule} - {v.marque}</SelectItem>))}
+                          </SelectContent>
+                        </Select>
+                      )}
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-slate-500 uppercase">Chauffeur *</Label>
-                      <Select value={formData.conducteurId} onValueChange={v => setFormData({ ...formData, conducteurId: v })}>
-                        <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                        <SelectContent>
-                          {drivers.map((d: any) => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
-                        </SelectContent>
-                      </Select>
+                      {isDriver && formData.conducteurId ? (
+                        <Input
+                          value={(() => { const d = drivers.find((dr: any) => dr.id === formData.conducteurId); return d ? `${d.prenom} ${d.nom}` : user?.name || ''; })()}
+                          readOnly
+                          className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
+                        />
+                      ) : (
+                        <Select value={formData.conducteurId} onValueChange={v => setFormData({ ...formData, conducteurId: v })} disabled={!(user?.role === 'admin' || user?.role === 'technician')}>
+                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                          <SelectContent>
+                            {drivers.map((d: any) => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
+                          </SelectContent>
+                        </Select>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1407,8 +1699,8 @@ Desc: ${planning.description}
                       <Input
                         value={formData.lieuDepart}
                         onChange={e => setFormData({ ...formData, lieuDepart: e.target.value })}
-                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                        required
+                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled={!(user?.role === 'admin' || user?.role === 'technician')}
                       />
                     </div>
 
@@ -1425,8 +1717,8 @@ Desc: ${planning.description}
                                 value={dest}
                                 onChange={(e) => updateDestination(index, e.target.value)}
                                 placeholder={index === 0 ? "Première destination" : `Destination ${index + 1}`}
-                                className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10"
-                                required
+                                className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10 disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled={!(user?.role === 'admin' || user?.role === 'technician')}
                               />
                             </div>
 
@@ -1437,7 +1729,8 @@ Desc: ${planning.description}
                                   variant="outline"
                                   size="icon"
                                   onClick={() => removeDestination(index)}
-                                  className="h-10 w-10 text-red-500 hover:text-red-700"
+                                  className="h-10 w-10 text-red-500 hover:text-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                  disabled={!(user?.role === 'admin' || user?.role === 'technician')}
                                 >
                                   <X className="h-4 w-4" />
                                 </Button>
@@ -1448,7 +1741,8 @@ Desc: ${planning.description}
                                 variant="outline"
                                 size="icon"
                                 onClick={addDestination}
-                                className="h-10 w-10 text-blue-500"
+                                className="h-10 w-10 text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled={!(user?.role === 'admin' || user?.role === 'technician')}
                               >
                                 <Plus className="h-4 w-4" />
                               </Button>
@@ -1458,28 +1752,6 @@ Desc: ${planning.description}
                       </div>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-500 uppercase">Distance Totale (km) *</Label>
-                      <Input
-                        type="number"
-                        value={formData.distancePrevue || ''}
-                        onChange={e => setFormData({ ...formData, distancePrevue: parseFloat(e.target.value) || 0 })}
-                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                        placeholder="Ex: 225"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-slate-500 uppercase">Kilométrage de départ *</Label>
-                      <Input
-                        type="number"
-                        value={formData.kilometrageDepart || ''}
-                        onChange={e => setFormData({ ...formData, kilometrageDepart: e.target.value })}
-                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                        placeholder="Ex: 45000"
-                        required
-                      />
-                    </div>
                   </div>
                 </div>
 
@@ -1512,16 +1784,83 @@ Desc: ${planning.description}
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-slate-500 uppercase">Remarques / Description</Label>
-                  <Input
-                    value={formData.description}
-                    onChange={e => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Précisions sur la mission..."
-                  />
-                </div>
+                {/* Section 5: Récurrence (Only for new reservations) */}
+                {!editingItem && (
+                  <div className="bg-blue-50/30 dark:bg-blue-900/5 p-5 rounded-xl border border-blue-100/50 dark:border-blue-900/10 space-y-4">
+                    <div className="flex items-center justify-between border-b border-blue-100/30 pb-2">
+                      <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-semibold">
+                        <RefreshCw className={cn("h-4 w-4", formData.is_recurrent && "animate-spin-slow")} />
+                        <span>Récurrence</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="is_recurrent"
+                          checked={formData.is_recurrent}
+                          onChange={(e) => setFormData({ ...formData, is_recurrent: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                        />
+                        <Label htmlFor="is_recurrent" className="text-xs font-bold cursor-pointer">Activer la récurrence</Label>
+                      </div>
+                    </div>
 
-                <DialogFooter className="gap-2 sm:justify-between flex-col sm:flex-row pt-4 border-t border-slate-100 dark:border-zinc-800">
+                    {formData.is_recurrent && (
+                      <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-semibold text-slate-500 uppercase">Jours de répétition</Label>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { id: 0, label: 'Lun' },
+                              { id: 1, label: 'Mar' },
+                              { id: 2, label: 'Mer' },
+                              { id: 3, label: 'Jeu' },
+                              { id: 4, label: 'Ven' },
+                              { id: 5, label: 'Sam' },
+                              { id: 6, label: 'Dim' },
+                            ].map((day) => {
+                              const days = formData.recurrence_jours ? formData.recurrence_jours.split(',').map(Number) : [];
+                              const isSelected = days.includes(day.id);
+                              return (
+                                <Button
+                                  key={day.id}
+                                  type="button"
+                                  variant={isSelected ? "default" : "outline"}
+                                  size="sm"
+                                  className={cn("h-8 px-3 text-[10px]", isSelected ? "bg-blue-600" : "")}
+                                  onClick={() => {
+                                    let newDays;
+                                    if (isSelected) {
+                                      newDays = days.filter(d => d !== day.id);
+                                    } else {
+                                      newDays = [...days, day.id].sort();
+                                    }
+                                    setFormData({ ...formData, recurrence_jours: newDays.join(',') });
+                                  }}
+                                >
+                                  {day.label}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[10px] text-slate-400 italic">Astuce: Pour un achat planifié, cochez Mardi et Vendredi.</p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold text-slate-500 uppercase">Répéter jusqu'au *</Label>
+                          <Input
+                            type="date"
+                            value={formData.recurrence_fin}
+                            onChange={e => setFormData({ ...formData, recurrence_fin: e.target.value })}
+                            className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
+                            required={formData.is_recurrent}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <SheetFooter className="gap-2 sm:justify-between flex-col sm:flex-row pt-4 border-t border-slate-100 dark:border-zinc-800">
                   <div className="flex gap-2 flex-wrap justify-center sm:justify-start">
                     {editingItem && (user?.role === 'admin' || user?.role === 'technician') && (
                       <Button
@@ -1587,12 +1926,77 @@ Desc: ${planning.description}
                       <Button type="submit">{editingItem ? "Enregistrer" : "Créer la réservation"}</Button>
                     )}
                   </div>
-                </DialogFooter>
+                </SheetFooter>
               </form>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
+
+      <DriverDetailsSheet
+        isOpen={isDriverSheetOpen}
+        onClose={() => setIsDriverSheetOpen(false)}
+        driver={drivers.find((d: any) => d.id === selectedDriverId)}
+        missions={planningItems.filter((p: any) =>
+          p.conducteurId === selectedDriverId &&
+          p.status === 'acceptee' &&
+          p.dateDebut.split('T')[0] === selectedDate
+        )}
+        vehicles={vehicles}
+        onAssignMission={() => {
+          setIsDriverSheetOpen(false);
+          setIsAssignMissionOpen(true);
+        }}
+      />
+
+      <MissionDetailSheet
+        isOpen={isMissionSheetOpen}
+        onClose={() => {
+          setIsMissionSheetOpen(false);
+          setSelectedMission(null);
+        }}
+        mission={selectedMission}
+        vehicles={vehicles}
+        drivers={drivers}
+        onEdit={isAdminOrTech ? (item) => handleEditClick(item) : undefined}
+        onReschedule={isAdminOrTech ? (item) => {
+          setReschedulingMission(item);
+          setIsRescheduleDialogOpen(true);
+        } : undefined}
+      />
+
+      <RescheduleMissionDialog
+        isOpen={isRescheduleDialogOpen}
+        onClose={() => {
+          setIsRescheduleDialogOpen(false);
+          setReschedulingMission(null);
+        }}
+        mission={reschedulingMission}
+        onReschedule={(id, newStart, newEnd) => {
+          updateMutation.mutate({
+            id,
+            data: {
+              ...reschedulingMission,
+              dateDebut: newStart,
+              dateFin: newEnd
+            }
+          });
+        }}
+      />
+
+      <AssignMissionDialog
+        isOpen={isAssignMissionOpen}
+        onClose={() => setIsAssignMissionOpen(false)}
+        driverId={selectedDriverId || ''}
+        driverName={(() => {
+          const d = drivers.find((d: any) => d.id === selectedDriverId);
+          return d ? `${d.prenom} ${d.nom}` : '';
+        })()}
+        pendingMissions={planningItems.filter((p: any) =>
+          p.status === 'en_attente'
+        )}
+        vehicles={vehicles}
+      />
     </div >
   );
 };

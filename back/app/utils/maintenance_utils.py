@@ -7,6 +7,8 @@ def check_all_maintenance_alerts(vehicle):
     """
     # Mapping: key -> (interval_col, last_col, alert_col)
     maintenance_map = [
+        ('vidange', 'vidange_interval_km', 'last_vidange_km', 'vidange_alert_sent'),
+        ('filtre', 'filtre_interval_km', 'last_filtre_km', 'filtre_alert_sent'),
         ('filtre_air', 'filtre_air_interval_km', 'last_filtre_air_km', 'filtre_air_alert_sent'),
         ('filtre_carburant', 'filtre_carburant_interval_km', 'last_filtre_carburant_km', 'filtre_carburant_alert_sent'),
         ('filtre_habitacle', 'filtre_habitacle_interval_km', 'last_filtre_habitacle_km', 'filtre_habitacle_alert_sent'),

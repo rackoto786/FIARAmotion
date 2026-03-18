@@ -1,14 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MissionCard } from '@/components/missions/MissionCard';
-import { Search } from 'lucide-react';
 import { Mission, Vehicle, Driver } from '@/types';
-import { DataTable } from '@/components/common/DataTable';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin, Eye, Check, X, MoreHorizontal, Calendar, Clock, Route, Play, Plus, Pencil, Trash2, User as UserIcon, History, Filter, CheckCircle, AlertCircle, Truck, FileText, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MapPin, Search, Check, X, Clock, Play, Plus, Trash2, History, Filter, AlertCircle, Truck, FileText, ArrowRight, ChevronLeft, ChevronRight, Layers, Activity, CalendarDays, Car, User as UserIcon } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +21,14 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+} from '@/components/ui/sheet';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
@@ -37,7 +42,7 @@ import { StatsCard } from '@/components/dashboard/StatsCard';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MissionKPI } from '@/components/missions/MissionKPI';
-import { CheckCircle2, XCircle, ClipboardList, Layers, Activity } from 'lucide-react';
+import { CheckCircle2, XCircle, ClipboardList } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { useConfirm } from '@/contexts/ConfirmContext';
 const Missions: React.FC = () => {
@@ -59,14 +64,7 @@ const Missions: React.FC = () => {
   const [editingMission, setEditingMission] = useState<Mission | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // CR Mission State
-  const [isCROpen, setIsCROpen] = useState(false);
-  const [crMission, setCrMission] = useState<Mission | null>(null);
-  const [crForm, setCrForm] = useState({
-    kilometrageRetour: 0,
-    missionnaireRetour: '',
-    heureRetour: ''
-  });
+
 
   // Helper to convert float hour to HH:MM string
   const floatHourToString = (h: number | undefined): string => {
@@ -93,12 +91,10 @@ const Missions: React.FC = () => {
     heureRetour: string; // HH:MM
     lieuDepart: string;
     lieuDestination: string;
-    kilometrageDepart: string;
-    kilometrageRetour: string;
     state: Mission['state'];
     titre: string;
+    nombreMissionnaires: number;
     priorite: 'Haute' | 'Moyenne' | 'Basse' | 'Critique';
-    distancePrevue: number;
     trajet: string;
     description: string;
     destinations: string[];
@@ -106,6 +102,7 @@ const Missions: React.FC = () => {
     zone: 'ville' | 'periferie';
   }>({
     missionnaire: '',
+    nombreMissionnaires: 1,
     vehiculeId: '',
     conducteurId: '',
     dateDebut: '',
@@ -114,12 +111,9 @@ const Missions: React.FC = () => {
     heureRetour: '',
     lieuDepart: 'CAMPUS',
     lieuDestination: '',
-    kilometrageDepart: '',
-    kilometrageRetour: '',
     state: 'nouveau',
     titre: '',
     priorite: 'Moyenne',
-    distancePrevue: 0,
     trajet: '',
     description: '',
     destinations: [''],
@@ -192,7 +186,7 @@ const Missions: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['missions'] });
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       toast({
-        title: 'Succès',
+        title: '✔ Action réussie',
         description: variables.id ? 'Mission mise à jour' : 'Mission créée',
         variant: "default",
         className: "bg-green-500 text-white"
@@ -200,11 +194,12 @@ const Missions: React.FC = () => {
       resetForm(); // Clean up form state
       setIsEditOpen(false);
     },
-    onError: (error: Error) => {
-      setSubmitError(error.message);
+    onError: (error: any) => {
+      const message = error?.response?.data?.error || error?.message || 'Une erreur est survenue';
+      setSubmitError(message);
       toast({
         title: 'Erreur',
-        description: error.message,
+        description: message,
         variant: 'destructive',
       });
     },
@@ -217,7 +212,7 @@ const Missions: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['missions'] });
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
-      toast({ title: 'Succès', description: 'Mission supprimée', variant: "default", className: "bg-green-500 text-white" });
+      toast({ title: '✔ Action réussie', description: 'Mission supprimée avec succès', variant: "default", className: "bg-green-500 text-white" });
     },
   });
 
@@ -238,12 +233,12 @@ const Missions: React.FC = () => {
 
   const handleFinish = async (mission: Mission) => {
     try {
-      await apiClient.patch(`/missions/${mission.id}`, { state: 'termine' });
+      await apiClient.patch(`/missions/${mission.id}`, { state: 'archive' });
       queryClient.invalidateQueries({ queryKey: ['missions'] });
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       toast({
-        title: 'Mission terminée',
-        description: `La mission ${mission.reference} est marquée comme terminée.`,
+        title: '✔ Mission archivée',
+        description: `La mission ${mission.reference} a été archivée avec succès.`,
         className: "bg-green-500 text-white"
       });
     } catch (err: any) {
@@ -267,15 +262,7 @@ const Missions: React.FC = () => {
     }
   };
 
-  const handleOpenCR = (mission: Mission) => {
-    setCrMission(mission);
-    setCrForm({
-      kilometrageRetour: mission.kilometrageRetour || 0,
-      missionnaireRetour: mission.missionnaireRetour || mission.missionnaire || '',
-      heureRetour: floatHourToString(mission.heureRetour)
-    });
-    setIsCROpen(true);
-  };
+
 
   const generateMissionPDF = (mission: Mission, vehicle?: Vehicle) => {
     const doc = new jsPDF();
@@ -294,6 +281,7 @@ const Missions: React.FC = () => {
       body: [
         ['Référence', mission.reference],
         ['État', mission.state.toUpperCase()],
+        ['N° OM', mission.numeroOm || '-'],
         ['Missionnaire', mission.missionnaire || '-'],
         ['Missionnaire (Retour)', mission.missionnaireRetour || '-'],
         ['Date de Début', `${formatDateFr(mission.dateDebut)} à ${floatHourToString(mission.heureDepart)}`],
@@ -332,50 +320,7 @@ const Missions: React.FC = () => {
     doc.save(`Mission_${mission.reference}.pdf`);
   };
 
-  const handleSaveAndExport = async () => {
-    if (!crMission) return;
-    const kmDepart = crMission.kilometrageDepart || 0;
-    if (crForm.kilometrageRetour < kmDepart) {
-      toast({
-        title: 'Erreur',
-        description: `Le kilométrage retour (${crForm.kilometrageRetour} km) ne peut pas être inférieur au kilométrage de départ (${kmDepart} km).`,
-        variant: 'destructive',
-      });
-      return;
-    }
 
-    try {
-      await createOrUpdateMutation.mutateAsync({
-        id: crMission.id,
-        kilometrageRetour: crForm.kilometrageRetour.toString(),
-        missionnaireRetour: crForm.missionnaireRetour,
-        // The mutation expects specific conversion for hours if we pass whole object, 
-        // but since we pass strings for kms and it transforms them, it should be fine.
-        // Wait, the mutation transforms data.kilometrageRetour = parseInt(data.kilometrageRetour)
-        // and data.heureDepart = stringToFloatHour(data.heureDepart).
-        // Since we are not passing hours here, stringToFloatHour(undefined) will be 0.
-        // That's bad. I should probably use a dedicated CR update call or fix the mutation.
-        // For now, let's pass the necessary fields.
-        heureDepart: floatHourToString(crMission.heureDepart),
-        heureRetour: crForm.heureRetour,
-        dateDebut: crMission.dateDebut,
-        dateFin: crMission.dateFin,
-        state: 'archive',
-      });
-
-      const updatedMission = {
-        ...crMission,
-        kilometrageRetour: crForm.kilometrageRetour,
-        missionnaireRetour: crForm.missionnaireRetour,
-        heureRetour: stringToFloatHour(crForm.heureRetour),
-        kilometreParcouru: crForm.kilometrageRetour - kmDepart
-      };
-      generateMissionPDF(updatedMission, vehicles.find(v => v.id === crMission.vehiculeId));
-      setIsCROpen(false);
-    } catch (e) {
-      // Toast handled by mutation
-    }
-  };
 
   const handleCancelMission = async (mission: Mission) => {
     const confirmed = await confirm({
@@ -422,7 +367,8 @@ const Missions: React.FC = () => {
   const resetForm = () => {
     const today = new Date().toISOString().split('T')[0];
     setFormState({
-      missionnaire: '',
+      missionnaire: user?.name || '',
+      nombreMissionnaires: 1,
       vehiculeId: '',
       conducteurId: '',
       dateDebut: today,
@@ -431,12 +377,9 @@ const Missions: React.FC = () => {
       heureRetour: '18:00',
       lieuDepart: 'CAMPUS',
       lieuDestination: '',
-      kilometrageDepart: '',
-      kilometrageRetour: '',
       state: 'nouveau',
       titre: '',
       priorite: 'Moyenne',
-      distancePrevue: 0,
       trajet: '',
       description: '',
       destinations: [''],
@@ -449,6 +392,27 @@ const Missions: React.FC = () => {
 
   const openCreateDialog = () => {
     resetForm();
+    // For driver: pre-fill conducteurId with their own driver record
+    // User.email = matricule, User.profileEmail = actual email, Driver.email = actual email
+    if (isDriver) {
+      // Improved matching logic: normalize names and try multiple combinations
+      const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/_.*$/, "").trim();
+      const userName = normalize(user?.name || '');
+      
+      const driverRecord = drivers.find(d => {
+        const profilEmail = (user as any)?.profileEmail;
+        if (profilEmail && d.email === profilEmail) return true;
+        
+        const driverFullNom = normalize(d.nom + ' ' + d.prenom);
+        const driverFullPrenom = normalize(d.prenom + ' ' + d.nom);
+        
+        return driverFullNom === userName || driverFullPrenom === userName || normalize(d.nom) === userName || normalize(d.prenom) === userName;
+      });
+
+      if (driverRecord) {
+        setFormState(prev => ({ ...prev, conducteurId: driverRecord.id }));
+      }
+    }
     setIsEditOpen(true);
   };
 
@@ -457,6 +421,7 @@ const Missions: React.FC = () => {
     setSubmitError(null);
     setFormState({
       missionnaire: mission.missionnaire || '',
+      nombreMissionnaires: mission.nombreMissionnaires || 1,
       vehiculeId: mission.vehiculeId,
       conducteurId: mission.conducteurId,
       dateDebut: mission.dateDebut ? new Date(mission.dateDebut).toISOString().split('T')[0] : '',
@@ -465,15 +430,17 @@ const Missions: React.FC = () => {
       heureRetour: floatHourToString(mission.heureRetour),
       lieuDepart: mission.lieuDepart,
       lieuDestination: mission.lieuDestination,
-      kilometrageDepart: mission.kilometrageDepart?.toString() || '',
-      kilometrageRetour: mission.kilometrageRetour?.toString() || '',
       state: mission.state,
       titre: mission.titre || '',
-      priorite: mission.priorite || 'Moyenne',
-      distancePrevue: mission.distancePrevue || 0,
+      priorite: (mission.priorite === 'Faible' ? 'Basse' : mission.priorite) || 'Moyenne',
       trajet: mission.trajet || '',
       description: mission.description || '',
-      destinations: mission.trajet ? mission.trajet.split(' --> ') : [mission.lieuDestination || ''],
+      destinations: (() => {
+        const steps = mission.trajet
+          ? mission.trajet.split(' --> ').filter((d: string) => d !== (mission.lieuDepart || 'CAMPUS'))
+          : [mission.lieuDestination || ''];
+        return steps.length > 0 ? steps : [''];
+      })(),
       numeroOm: mission.numeroOm || '',
       zone: mission.zone || 'ville',
     });
@@ -481,7 +448,7 @@ const Missions: React.FC = () => {
   };
 
   const handleTitleChange = (title: string) => {
-    let priority: 'Haute' | 'Moyenne' | 'Basse' | 'Critique' | 'Faible' = 'Moyenne';
+    let priority: 'Haute' | 'Moyenne' | 'Basse' | 'Critique' = 'Moyenne';
     const lowerTitle = title.toLowerCase();
 
     // Priority 5: Faible (The long list)
@@ -500,7 +467,7 @@ const Missions: React.FC = () => {
     } else if (lowerTitle.includes('visiteur')) {
       priority = 'Basse';
     } else if (faibleKeywords.some(k => lowerTitle.includes(k))) {
-      priority = 'Faible';
+      priority = 'Basse';
     }
 
     setFormState(prev => ({
@@ -512,6 +479,31 @@ const Missions: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validation côté client (Seulement pour admin/tech car grisé pour les autres)
+    const lastDestination = formState.destinations[formState.destinations.length - 1]?.trim();
+    if (isAdminOrTech && !formState.vehiculeId) {
+      setSubmitError('Veuillez sélectionner un véhicule.');
+      return;
+    }
+    if (isAdminOrTech && !formState.conducteurId) {
+      setSubmitError('Veuillez sélectionner un chauffeur.');
+      return;
+    }
+    if (!formState.lieuDepart?.trim()) {
+      setSubmitError('Veuillez renseigner le point de départ.');
+      return;
+    }
+    if (isAdminOrTech && !lastDestination) {
+      setSubmitError('Veuillez renseigner au moins une destination.');
+      return;
+    }
+    if (formState.zone === 'periferie' && !formState.numeroOm?.trim()) {
+      setSubmitError('Le numéro OM est obligatoire pour une mission en périphérie.');
+      return;
+    }
+
+    setSubmitError(null);
     createOrUpdateMutation.mutate({
       ...formState,
       id: editingMission?.id
@@ -534,6 +526,24 @@ const Missions: React.FC = () => {
   const isTechnician = user?.role === 'technician';
   const isAdminOrTech = isAdmin || isTechnician;
 
+  // Bloquer nouvelle mission supprimé à la demande de l'utilisateur
+  const hasActiveMission = false;
+
+  // Find current driver record if any (Memoized for performance)
+  const currentDriver = React.useMemo(() => {
+    if (!isDriver || !drivers.length) return null;
+    const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/_.*$/, "").trim();
+    const userName = normalize(user?.name || '');
+    const profilEmail = (user as any)?.profileEmail;
+
+    return drivers.find(d => {
+      if (profilEmail && d.email === profilEmail) return true;
+      const driverFullNom = normalize(d.nom + ' ' + d.prenom);
+      const driverFullPrenom = normalize(d.prenom + ' ' + d.nom);
+      return driverFullNom === userName || driverFullPrenom === userName || normalize(d.nom) === userName || normalize(d.prenom) === userName;
+    });
+  }, [isDriver, drivers, user?.name, (user as any)?.profileEmail]);
+
   // Reset pagination when filters change
   React.useEffect(() => {
     setCurrentPage(1);
@@ -542,7 +552,8 @@ const Missions: React.FC = () => {
   // Filter Logic
   const filteredMissions = missions.filter(mission => {
     // 1. Role-based filtering (Sync with KPIs)
-    if (isDriver && mission.conducteurId !== user?.id) return false;
+    // Driver sees missions where they are the driver OR missions they created
+    if (isDriver && (mission.conducteurId !== currentDriver?.id && mission.createdById !== user?.id)) return false;
     if (isCollaborator && mission.createdById !== user?.id) return false;
 
     // 2. Status/Tab filtering
@@ -551,8 +562,10 @@ const Missions: React.FC = () => {
       : filterStatus === 'historique'
         ? mission.state === 'archive'
         : filterStatus === 'nouveau'
-          ? ['nouveau', 'planifie'].includes(mission.state)
-          : mission.state === filterStatus;
+          ? ['nouveau'].includes(mission.state)
+          : filterStatus === 'planifie'
+            ? mission.state === 'planifie'
+            : mission.state === filterStatus;
 
     // 3. Other filters
     const matchesDate = !filterDate || (mission.dateDebut && mission.dateDebut.toString().startsWith(filterDate));
@@ -615,6 +628,7 @@ const Missions: React.FC = () => {
   const tabs = [
     { id: 'all', label: 'Toutes', icon: Layers },
     { id: 'nouveau', label: 'En attente', icon: Clock },
+    { id: 'planifie', label: 'Planifiées', icon: CalendarDays },
     { id: 'en_cours', label: 'En cours', icon: Activity },
     { id: 'termine', label: 'Terminées', icon: CheckCircle2 },
     { id: 'annule', label: 'Annulées', icon: XCircle },
@@ -624,7 +638,7 @@ const Missions: React.FC = () => {
 
   // KPI Calculations based on role (using flags defined above)
   const missionsForStats = missions.filter(m => {
-    if (isDriver) return m.conducteurId === user?.id;
+    if (isDriver) return m.conducteurId === currentDriver?.id || m.createdById === user?.id;
     if (isCollaborator) return m.createdById === user?.id;
     return true; // admin, technician, direction see all
   });
@@ -648,15 +662,15 @@ const Missions: React.FC = () => {
       {/* Header Section */}
       <div className="flex justify-between items-center bg-card/40 backdrop-blur-md p-4 rounded-2xl border border-border/50">
         <PageHeader title="Missions" description="Suivi et planification des déplacements" icon={Truck} />
-        {/* Show New Mission button for Admin, Collaborator, Direction, and Technician */}
-        {['admin', 'collaborator', 'direction', 'technician'].includes(user?.role || '') && (
-          <Button
-            onClick={openCreateDialog}
-            variant="outline"
-            className="gap-2 rounded-full border-2 border-[#43B02A] text-[#43B02A] hover:bg-[#43B02A] hover:text-white transition-all duration-300 font-bold px-6 shadow-sm bg-transparent"
-          >
-            <Plus className="h-4 w-4" /> Nouvelle mission
-          </Button>
+        {/* Show New Mission button for Admin, Collaborator, Direction, Technician, and Driver */}
+        {['admin', 'collaborator', 'direction', 'technician', 'driver'].includes(user?.role || '') && (
+        <Button
+          onClick={openCreateDialog}
+          variant="outline"
+          className="gap-2 rounded-full border-2 font-bold px-6 shadow-sm bg-transparent transition-all duration-300 border-[#43B02A] text-[#43B02A] hover:bg-[#43B02A] hover:text-white"
+        >
+          <Plus className="h-4 w-4" /> Nouvelle mission
+        </Button>
         )}
       </div>
 
@@ -811,92 +825,206 @@ const Missions: React.FC = () => {
         </div>
       </div>
 
-      <div className="space-y-2">
-        {currentMissions.length === 0 ? (
-          <div className="text-center py-12 bg-slate-50 dark:bg-zinc-900/50 rounded-xl border border-dashed border-slate-200 dark:border-zinc-800">
-            <div className="mx-auto h-12 w-12 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
-              <MapPin className="h-6 w-6 text-slate-400 dark:text-zinc-500" />
+      {/* Planned Missions Calendar View */}
+      {filterStatus === 'planifie' ? (
+        (() => {
+          // Group planified missions by date
+          const planifiedMissions = filteredMissions.filter((m) => m.state === 'planifie');
+          const byDate: Record<string, typeof planifiedMissions> = {};
+          planifiedMissions.forEach((m) => {
+            const day = m.dateDebut ? m.dateDebut.toString().slice(0, 10) : 'Sans date';
+            if (!byDate[day]) byDate[day] = [];
+            byDate[day].push(m);
+          });
+          const sortedDates = Object.keys(byDate).sort();
+          return (
+            <div className="space-y-6">
+              {sortedDates.length === 0 ? (
+                <div className="text-center py-16 bg-slate-50 dark:bg-zinc-900/50 rounded-2xl border-2 border-dashed border-slate-200 dark:border-zinc-800">
+                  <CalendarDays className="h-12 w-12 mx-auto text-slate-300 dark:text-zinc-700 mb-3" />
+                  <h3 className="text-lg font-bold text-slate-600 dark:text-slate-400">Aucune mission planifiée</h3>
+                  <p className="text-sm text-slate-400 mt-1">Planifiez une mission depuis la liste ou les détails d'une mission.</p>
+                </div>
+              ) : (
+                sortedDates.map((date) => {
+                  const [year, month, day] = date.split('-');
+                  const dateLabel = new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+                  return (
+                    <div key={date}>
+                      {/* Date heading */}
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-blue-600 text-white font-black text-sm shadow-md shadow-blue-600/30 flex-shrink-0">
+                          {day}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-slate-400">{new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('fr-FR', { weekday: 'long' })}</p>
+                          <p className="font-bold text-slate-800 dark:text-white capitalize">{new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                        </div>
+                        <div className="ml-auto">
+                          <span className="px-3 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 text-xs font-bold">
+                            {byDate[date].length} mission{byDate[date].length > 1 ? 's' : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Mission cards for this date */}
+                      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 pl-14">
+                        {byDate[date].map((mission) => {
+                          const vehicle = vehicles.find(v => v.id === mission.vehiculeId);
+                          const driver = drivers.find(d => d.id === mission.conducteurId);
+                          return (
+                            <div
+                              key={mission.id}
+                              className="group relative bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-800 p-4 hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-200 cursor-pointer"
+                              onClick={() => { setSelectedMission(mission); setIsViewOpen(true); }}
+                            >
+                              {/* Left accent bar */}
+                              <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-blue-500" />
+
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-100 dark:bg-zinc-800 px-2 py-0.5 rounded">{mission.reference}</span>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">Planifiée</span>
+                                  </div>
+                                  <h4 className="font-bold text-slate-900 dark:text-white truncate">{mission.titre || "Sans titre"}</h4>
+                                  <p className="text-xs text-slate-500 mt-0.5 truncate">{mission.missionnaire}</p>
+                                </div>
+                                <div className="text-right flex-shrink-0">
+                                  <div className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold text-sm">
+                                    <Clock className="h-3.5 w-3.5" />
+                                    {floatHourToString(mission.heureDepart)}
+                                  </div>
+                                  <p className="text-[10px] text-slate-400 mt-0.5">→ {floatHourToString(mission.heureRetour)}</p>
+                                </div>
+                              </div>
+
+                              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-zinc-800 grid grid-cols-2 gap-2">
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                                  <Car className="h-3 w-3 flex-shrink-0" />
+                                  <span className="truncate">{vehicle ? `${vehicle.marque} (${vehicle.immatriculation})` : 'Véhicule N/A'}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                                  <UserIcon className="h-3 w-3 flex-shrink-0" />
+                                  <span className="truncate">{driver ? `${driver.prenom} ${driver.nom}` : 'Chauffeur N/A'}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 col-span-2 min-w-0">
+                                  <MapPin className="h-3 w-3 flex-shrink-0" />
+                                  <span className="truncate">{mission.lieuDepart} → {mission.lieuDestination}</span>
+                                </div>
+                              </div>
+
+                              {isAdminOrTech && (
+                                <div className="mt-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <Button
+                                    size="sm"
+                                    className="flex-1 h-8 text-xs bg-orange-500 hover:bg-orange-600 text-white"
+                                    onClick={(e) => { e.stopPropagation(); updateStatus(mission, 'en_cours'); }}
+                                  >
+                                    <Play className="h-3 w-3 mr-1" /> Démarrer
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Separator */}
+                      <div className="mt-4 border-t border-dashed border-slate-200 dark:border-zinc-800" />
+                    </div>
+                  );
+                })
+              )}
             </div>
-            <h3 className="text-lg font-medium text-slate-900 dark:text-slate-200">Aucune mission trouvée</h3>
-            <p className="text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">Essayez de modifier vos filtres ou créez une nouvelle mission.</p>
+          );
+        })()
+      ) : (
+        <>
+          <div className="space-y-2">
+            {currentMissions.length === 0 ? (
+              <div className="text-center py-12 bg-slate-50 dark:bg-zinc-900/50 rounded-xl border border-dashed border-slate-200 dark:border-zinc-800">
+                <div className="mx-auto h-12 w-12 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
+                  <MapPin className="h-6 w-6 text-slate-400 dark:text-zinc-500" />
+                </div>
+                <h3 className="text-lg font-medium text-slate-900 dark:text-slate-200">Aucune mission trouvée</h3>
+                <p className="text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">Essayez de modifier vos filtres ou créez une nouvelle mission.</p>
+              </div>
+            ) : (
+              currentMissions.map((mission) => {
+                const isCreator = user?.id === mission.createdById;
+                const canManage = isAdminOrTech || isCreator;
+
+                return (
+                  <MissionCard
+                    key={mission.id}
+                    mission={mission}
+                    vehicle={vehicles.find(v => v.id === mission.vehiculeId)}
+                    driver={drivers.find(d => d.id === mission.conducteurId)}
+                    onDetails={() => { setSelectedMission(mission); setIsViewOpen(true); }}
+                    onEdit={isAdminOrTech ? () => openEditDialog(mission) : undefined}
+                    onDelete={isAdminOrTech ? async (m) => {
+                      const confirmed = await confirm({
+                        title: "Supprimer la mission",
+                        description: "Êtes-vous sûr de vouloir supprimer cette mission ?",
+                        confirmText: "Supprimer",
+                        variant: "destructive"
+                      });
+                      if (confirmed) deleteMutation.mutate(m.id);
+                    } : undefined}
+                    onCancel={isAdminOrTech ? (m) => handleCancelMission(m) : undefined}
+                    onStart={isAdminOrTech && mission.state === 'planifie' ? handleStart : undefined}
+                    onFinish={(isAdminOrTech && ['termine', 'en_cours'].includes(mission.state)) ? handleFinish : undefined}
+                    onExportPDF={['termine', 'archive', 'annule'].includes(mission.state) ? (m) => generateMissionPDF(m, vehicles.find(v => v.id === m.vehiculeId)) : undefined}
+                  />
+                );
+              })
+            )}
           </div>
-        ) : (
-          currentMissions.map((mission) => {
-            // Permission Check
-            const isCreator = user?.id === mission.createdById;
-            const canManage = isAdminOrTech || isCreator;
 
-            // DEBUG: Log user role
-            console.log('[MISSION DEBUG] User role:', user?.role, 'isAdminOrTech:', isAdminOrTech, 'Mission state:', mission.state);
-
-            return (
-              <MissionCard
-                key={mission.id}
-                mission={mission}
-                vehicle={vehicles.find(v => v.id === mission.vehiculeId)}
-                driver={drivers.find(d => d.id === mission.conducteurId)}
-                onDetails={() => { setSelectedMission(mission); setIsViewOpen(true); }}
-                onEdit={canManage ? () => openEditDialog(mission) : undefined}
-                onDelete={canManage ? async (m) => {
-                  const confirmed = await confirm({
-                    title: "Supprimer la mission",
-                    description: "Êtes-vous sûr de vouloir supprimer cette mission ?",
-                    confirmText: "Supprimer",
-                    variant: "destructive"
-                  });
-                  if (confirmed) deleteMutation.mutate(m.id);
-                } : undefined}
-                onCR={mission.state === 'termine' ? (m) => handleOpenCR(m) : undefined}
-                onCancel={canManage ? (m) => handleCancelMission(m) : undefined}
-                onStart={isAdminOrTech && mission.state === 'planifie' ? handleStart : undefined}
-                onFinish={isAdminOrTech && mission.state === 'en_cours' ? handleFinish : undefined}
-              />
-            );
-          })
-        )}
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex flex-col items-center gap-3 pt-6 border-t border-border/10">
-          <p className="text-xs text-muted-foreground opacity-60">
-            {filteredMissions.length} missions au total
-          </p>
-          <div className="flex items-center gap-4">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-sm font-medium text-muted-foreground">Page {currentPage} sur {totalPages}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex flex-col items-center gap-3 pt-6 border-t border-border/10">
+              <p className="text-xs text-muted-foreground opacity-60">
+                {filteredMissions.length} missions au total
+              </p>
+              <div className="flex items-center gap-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="text-sm font-medium text-muted-foreground">Page {currentPage} sur {totalPages}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="h-8 w-8 p-0 rounded-full bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:text-slate-200"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
-      {/* Edit Dialog */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 gap-0 bg-white dark:bg-zinc-950">
-          <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
-            <DialogTitle className="text-xl font-bold flex flex-col gap-1">
+      {/* Edit Sheet */}
+      <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <SheetContent side="right" className="sm:max-w-[750px] w-full p-0 gap-0 bg-white dark:bg-zinc-950 overflow-y-auto custom-scrollbar border-l border-slate-200 dark:border-zinc-800 shadow-xl">
+          <SheetHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
+            <SheetTitle className="text-xl font-bold flex flex-col gap-1">
               <span>{editingMission ? 'Modifier la mission' : 'Nouvelle Mission'}</span>
-              <DialogDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
+              <SheetDescription className="text-sm font-normal text-slate-500 dark:text-slate-400">
                 {editingMission ? 'Mettez à jour les informations de la mission' : 'Créez une nouvelle mission de livraison'}
-              </DialogDescription>
-            </DialogTitle>
-          </DialogHeader>
+              </SheetDescription>
+            </SheetTitle>
+          </SheetHeader>
 
           <form onSubmit={handleSubmit} className="p-6 space-y-6">
             {submitError && <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg border border-red-100">{submitError}</div>}
@@ -929,26 +1057,40 @@ const Missions: React.FC = () => {
                       <SelectItem value="Dépannage">Dépannage</SelectItem>
                       <SelectItem value="CA">CA</SelectItem>
                       <SelectItem value="DMM">DMM</SelectItem>
+                      <SelectItem value="VSI">VSI</SelectItem>
                       <SelectItem value="Visiteur">Visiteur</SelectItem>
+                      <SelectItem value="Mini Forum">Mini Forum</SelectItem>
+                      <SelectItem value="Observation RESCO">Observation RESCO</SelectItem>
+                      <SelectItem value="Pôle">Pôle</SelectItem>
                       <SelectItem value="Autre">Autre</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 uppercase">Priorité (Automatique)</Label>
-                  <Select value={formState.priorite} disabled>
-                    <SelectTrigger className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500 opacity-100 cursor-not-allowed">
-                      <SelectValue placeholder="Sélectionner" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Haute">Haute</SelectItem>
-                      <SelectItem value="Moyenne">Moyenne</SelectItem>
-                      <SelectItem value="Basse">Basse</SelectItem>
-                      <SelectItem value="Faible">Faible</SelectItem>
-                      <SelectItem value="Critique">Critique</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="space-y-1.5 col-span-2">
+                  <Label className="text-xs font-semibold text-slate-500 uppercase">Description de la mission</Label>
+                  <Input
+                    value={formState.description || ''}
+                    onChange={e => setFormState({ ...formState, description: e.target.value })}
+                    placeholder="Ex: Livraison de documents administratifs..."
+                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
+                  />
                 </div>
+                {isAdminOrTech && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-500 uppercase">Priorité (Automatique)</Label>
+                    <Select value={formState.priorite} disabled>
+                      <SelectTrigger className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500 opacity-100 cursor-not-allowed">
+                        <SelectValue placeholder="Sélectionner" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Haute">Haute</SelectItem>
+                        <SelectItem value="Moyenne">Moyenne</SelectItem>
+                        <SelectItem value="Basse">Basse</SelectItem>
+                        <SelectItem value="Critique">Critique</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Zone *</Label>
@@ -960,8 +1102,8 @@ const Missions: React.FC = () => {
                       <SelectValue placeholder="Sélectionner la zone" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ville">En ville</SelectItem>
-                      <SelectItem value="periferie">Périphérie</SelectItem>
+                      <SelectItem value="ville">En ville(F1)</SelectItem>
+                      <SelectItem value="periferie">Périphérie(En dehors de F1)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -980,6 +1122,18 @@ const Missions: React.FC = () => {
                   </div>
                 )}
 
+                <div className="space-y-1.5 flex flex-col justify-end">
+                  <Label className="text-xs font-semibold text-slate-500 uppercase">Nombre des missionnaires *</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={formState.nombreMissionnaires}
+                    onChange={e => setFormState({ ...formState, nombreMissionnaires: parseInt(e.target.value) || 1 })}
+                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500 h-10"
+                    required
+                  />
+                </div>
+
                 <div className="space-y-1.5 col-span-2">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Missionnaire(s) *</Label>
                   <Input
@@ -988,16 +1142,6 @@ const Missions: React.FC = () => {
                     placeholder="Ex: Jean Dupont, Marie Martin"
                     className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
                     required
-                  />
-                </div>
-
-                <div className="space-y-1.5 col-span-2">
-                  <Label className="text-xs font-semibold text-slate-500 uppercase">Description de la mission</Label>
-                  <Input
-                    value={formState.description || ''}
-                    onChange={e => setFormState({ ...formState, description: e.target.value })}
-                    placeholder="Ex: Livraison de documents administratifs..."
-                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -1011,8 +1155,8 @@ const Missions: React.FC = () => {
               <div className="grid grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Véhicule *</Label>
-                  <Select value={formState.vehiculeId} onValueChange={v => setFormState({ ...formState, vehiculeId: v })}>
-                    <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                  <Select value={formState.vehiculeId} onValueChange={v => setFormState({ ...formState, vehiculeId: v })} disabled={!isAdminOrTech}>
+                    <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>
                       {vehicles.map(v => (<SelectItem key={v.id} value={v.id}>{v.immatriculation} - {v.marque}</SelectItem>))}
                     </SelectContent>
@@ -1020,12 +1164,20 @@ const Missions: React.FC = () => {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Chauffeur *</Label>
-                  <Select value={formState.conducteurId} onValueChange={v => setFormState({ ...formState, conducteurId: v })}>
-                    <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                    <SelectContent>
-                      {drivers.map(d => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
-                    </SelectContent>
-                  </Select>
+                  {isDriver && formState.conducteurId ? (
+                    <Input
+                      value={(() => { const d = drivers.find(dr => dr.id === formState.conducteurId); return d ? `${d.prenom} ${d.nom}` : user?.name || ''; })()}
+                      readOnly
+                      className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
+                    />
+                  ) : (
+                    <Select value={formState.conducteurId} onValueChange={v => setFormState({ ...formState, conducteurId: v })} disabled={!isAdminOrTech}>
+                      <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                      <SelectContent>
+                        {drivers.map(d => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <div className="col-span-2 space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Téléphone du chauffeur</Label>
@@ -1050,8 +1202,8 @@ const Missions: React.FC = () => {
                   <Input
                     value={formState.lieuDepart}
                     onChange={e => setFormState({ ...formState, lieuDepart: e.target.value })}
-                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                    required
+                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={!isAdminOrTech}
                   />
                 </div>
 
@@ -1068,8 +1220,8 @@ const Missions: React.FC = () => {
                             value={dest}
                             onChange={(e) => updateDestination(index, e.target.value)}
                             placeholder={index === 0 ? "Première destination" : `Destination ${index + 1}`}
-                            className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10"
-                            required
+                            className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10 disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={!isAdminOrTech}
                           />
                           <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono opacity-30 select-none">
                             {index === formState.destinations.length - 1 ? 'Destination finale' : `Destination ${index + 1}`}
@@ -1083,7 +1235,8 @@ const Missions: React.FC = () => {
                               variant="outline"
                               size="icon"
                               onClick={() => removeDestination(index)}
-                              className="h-10 w-10 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 border-slate-200 dark:border-zinc-800"
+                              className="h-10 w-10 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                              disabled={!isAdminOrTech}
                             >
                               <X className="h-4 w-4" />
                             </Button>
@@ -1094,7 +1247,8 @@ const Missions: React.FC = () => {
                             variant="outline"
                             size="icon"
                             onClick={addDestination}
-                            className="h-10 w-10 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-slate-200 dark:border-zinc-800 shadow-sm"
+                            className="h-10 w-10 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-slate-200 dark:border-zinc-800 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={!isAdminOrTech}
                           >
                             <Plus className="h-4 w-4" />
                           </Button>
@@ -1103,36 +1257,13 @@ const Missions: React.FC = () => {
                     ))}
                   </div>
                 </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 uppercase">Distance Totale (km) *</Label>
-                  <Input
-                    type="number"
-                    value={formState.distancePrevue || ''}
-                    onChange={e => setFormState({ ...formState, distancePrevue: parseFloat(e.target.value) || 0 })}
-                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                    placeholder="Ex: 225"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 uppercase">Kilométrage de départ *</Label>
-                  <Input
-                    type="number"
-                    value={formState.kilometrageDepart || ''}
-                    onChange={e => setFormState({ ...formState, kilometrageDepart: e.target.value })}
-                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
-                    placeholder="Ex: 45000"
-                    required
-                  />
-                </div>
               </div>
             </div>
 
-            {/* Section 4: Planification */}
+            {/* Section 4: Planification & Distance */}
             <div className="bg-purple-50/50 dark:bg-purple-900/10 p-5 rounded-xl border border-purple-100 dark:border-purple-900/20 space-y-4">
               <div className="flex items-center gap-2 text-purple-700 dark:text-purple-400 font-semibold border-b border-purple-100 dark:border-purple-900/20 pb-2">
-                <Clock className="h-4 w-4" /> <span>Planification</span>
+                <Clock className="h-4 w-4" /> <span>Planification & Distance</span>
               </div>
               <div className="grid grid-cols-2 gap-5">
                 <div className="space-y-1.5">
@@ -1151,22 +1282,23 @@ const Missions: React.FC = () => {
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Arrivée estimée *</Label>
                   <Input type="time" value={formState.heureRetour} onChange={e => setFormState({ ...formState, heureRetour: e.target.value })} className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800" required />
                 </div>
+
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-zinc-800">
+            <SheetFooter className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-zinc-800 px-6 pb-6">
               <Button type="button" variant="outline" className="h-11 px-6 rounded-lg border-slate-200" onClick={() => setIsEditOpen(false)}>Annuler</Button>
               <Button type="submit" className="h-11 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-lg shadow-blue-600/20">
                 {editingMission ? 'Modifier la mission' : 'Créer la mission'}
               </Button>
-            </div>
+            </SheetFooter>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Details View Dialog */}
       <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedMission?.reference}</DialogTitle>
             <DialogDescription>
@@ -1199,14 +1331,6 @@ const Missions: React.FC = () => {
                     <p className="text-sm font-medium whitespace-pre-wrap">{selectedMission.trajet || "Non spécifié"}</p>
                   </div>
                 </div>
-                <div>
-                  <Label className="text-muted-foreground">Km Départ</Label>
-                  <p>{selectedMission.kilometrageDepart || 0} km</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Distance</Label>
-                  <p>{selectedMission.kilometreParcouru || 0} km</p>
-                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-4 border-t mt-4">
@@ -1236,12 +1360,22 @@ const Missions: React.FC = () => {
                   </Button>
                 )}
 
-                {['admin', 'technician'].includes(user?.role || '') && selectedMission.state === 'en_cours' && (
-                  <Button className="bg-green-600 hover:bg-green-700" onClick={() => {
-                    updateStatus(selectedMission, 'termine');
-                    setIsViewOpen(false);
-                  }}>
-                    <Check className="mr-2 h-4 w-4" /> Terminer
+
+
+                {/* Terminer & Archiver : admin/tech seulement */}
+                {['admin', 'technician'].includes(user?.role || '') && (() => {
+                  return ['termine', 'en_cours'].includes(selectedMission.state) && (
+                    <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => {
+                      handleFinish(selectedMission);
+                      setIsViewOpen(false);
+                    }}>
+                      <Check className="mr-2 h-4 w-4" /> Terminer & Archiver
+                    </Button>
+                  );
+                })()}
+                {['termine', 'archive', 'annule'].includes(selectedMission.state) && (
+                  <Button variant="outline" className="border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => generateMissionPDF(selectedMission, vehicles.find(v => v.id === selectedMission.vehiculeId))}>
+                    <FileText className="mr-2 h-4 w-4" /> Exporter PDF
                   </Button>
                 )}
               </div>
@@ -1250,76 +1384,8 @@ const Missions: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* CR Modal */}
-      <Dialog open={isCROpen} onOpenChange={setIsCROpen}>
-        <DialogContent className="max-w-md bg-white dark:bg-zinc-950">
-          <DialogHeader className="p-6 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-slate-100 rounded-t-lg border-b border-slate-200 dark:border-zinc-800">
-            <DialogTitle className="text-xl font-bold flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" />
-              <span>Rapport de Mission - {crMission?.reference}</span>
-            </DialogTitle>
-            <DialogDescription className="text-slate-500 dark:text-slate-400">
-              Saisissez les informations finales pour clôturer le rapport de mission
-            </DialogDescription>
-          </DialogHeader>
-          <div className="p-6 space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="kilometrageRetour" className="text-xs font-semibold uppercase text-slate-500">
-                Kilométrage retour (Km) *
-              </Label>
-              <Input
-                id="kilometrageRetour"
-                type="number"
-                value={crForm.kilometrageRetour}
-                onChange={(e) => setCrForm({ ...crForm, kilometrageRetour: parseInt(e.target.value) || 0 })}
-                className="h-11 border-slate-200 dark:border-zinc-800 focus:ring-purple-500 text-lg font-mono"
-              />
-              <p className="text-[10px] text-slate-400">
-                Le kilométrage de départ était de <span className="font-bold">{crMission?.kilometrageDepart || 0} km</span>
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="heureRetour" className="text-xs font-semibold uppercase text-slate-500">
-                Heure de retour exacte *
-              </Label>
-              <Input
-                id="heureRetour"
-                type="time"
-                value={crForm.heureRetour}
-                onChange={(e) => setCrForm({ ...crForm, heureRetour: e.target.value })}
-                className="h-11 border-slate-200 dark:border-zinc-800 focus:ring-purple-500"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="missionnaireRetour" className="text-xs font-semibold uppercase text-slate-500">
-                Missionnaire au retour
-              </Label>
-              <Input
-                id="missionnaireRetour"
-                value={crForm.missionnaireRetour}
-                onChange={(e) => setCrForm({ ...crForm, missionnaireRetour: e.target.value })}
-                placeholder="Noms des missionnaires au retour"
-                className="h-11 border-slate-200 dark:border-zinc-800"
-              />
-              <p className="text-[10px] text-slate-400 italic">Laisser identique si pas de changement</p>
-            </div>
-          </div>
-          <DialogFooter className="p-6 pt-2 border-t border-slate-100 dark:border-zinc-900 flex gap-2">
-            <Button variant="outline" onClick={() => setIsCROpen(false)} className="flex-1 h-11">
-              Annuler
-            </Button>
-            <Button
-              onClick={handleSaveAndExport}
-              disabled={createOrUpdateMutation.isPending}
-              className="flex-1 h-11 bg-purple-600 hover:bg-purple-700 text-white shadow-lg shadow-purple-600/20"
-            >
-              {createOrUpdateMutation.isPending ? 'Enregistrement...' : 'Valider & Archiver'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div >
+
+    </div>
   );
 };
 

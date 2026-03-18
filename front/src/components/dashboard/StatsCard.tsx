@@ -69,7 +69,7 @@ export const StatsCard: React.FC<StatsCardProps> = ({
               )}
             </div>
             {subtitle && (
-              <p className="text-[10px] font-medium text-muted-foreground/60 mt-1 truncate">{subtitle}</p>
+              <span className="block text-[10px] font-medium text-muted-foreground/60 mt-1 truncate">{subtitle}</span>
             )}
           </div>
 

@@ -20,65 +20,69 @@ class AIAssistantService:
     
     def __init__(self):
         """Initialize the AI service."""
-        # Prefer GROQ_API_KEY, fallback to OPENAI_API_KEY
-        self.api_key = os.getenv('GROQ_API_KEY') or os.getenv('OPENAI_API_KEY')
-        self.base_url = os.getenv('AI_API_BASE_URL', 'https://api.groq.com/openai/v1') # Default to Groq
+        # Provider selection logic: Prioritize Groq as it was verified working
+        self.api_key = os.getenv('GROQ_API_KEY')
+        self.base_url = "https://api.groq.com/openai/v1"
+        self.model_name = "llama-3.3-70b-versatile"
+        
+        # Fallback to Gemini if Groq is missing
+        if not self.api_key:
+            self.api_key = os.getenv('GEMINI_API_KEY')
+            self.base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+            self.model_name = "gemini-1.5-flash"
+            logging.info("Falling back to Gemini API")
+        else:
+            logging.info("Using Groq API")
+
+        # Allow environment overrides if explicitly set
+        self.api_key = os.getenv('AI_API_KEY', self.api_key)
+        self.base_url = os.getenv('AI_API_BASE_URL', self.base_url)
+        self.model_name = os.getenv('AI_MODEL_NAME', self.model_name)
         
         if not self.api_key:
-            # Fallback for dev/debug if needed, or raise error
-             logging.warning("No AI API Key found (GROQ_API_KEY or OPENAI_API_KEY)")
-             # We allow init without key, but chat will fail.
+             logging.warning("No AI API Key found (GROQ_API_KEY or GEMINI_API_KEY)")
         
         self.client = OpenAI(
             api_key=self.api_key,
             base_url=self.base_url
         )
         
-        # Use Llama 3.3 70B for Groq (current stable version)
-        default_model = 'llama-3.3-70b-versatile' if 'groq' in self.base_url else 'gpt-3.5-turbo'
-        self.model_name = os.getenv('AI_MODEL_NAME', default_model)
-        
     def get_system_context(self, user_role: str) -> str:
         """
         Get system context based on user role.
         """
         today_str = date.today().strftime('%A %d %B %Y')
-        base_context = f"""Tu es un assistant IA pour FIARAmotion, une application de gestion de parc roulant (véhicules).
+        base_context = f"""Tu es FIARA-GPT, l'expert en gestion de flotte automobile pour l'application FIARAmotion.
+Ton rôle est d'être un conseiller stratégique proactif, capable d'analyser les données de la flotte mais aussi le code source de l'application.
 
-Tu as accès aux données suivantes via des fonctions:
-- Véhicules (disponibilité, informations détaillées, recherche)
-- Missions (planification, suivi)
-- Maintenance (demandes, statuts)
-- Planning (réservations)
-- Carburant (consommation, statistiques)
-- Échéances (documents, alertes)
+PERSONNALITÉ ET TON:
+- Expert, précis, analytique et très professionnel.
+- Utilise un langage clair et direct.
+- Tu connais parfaitement la géographie de Madagascar (Fianarantsoa, Antananarivo, etc.).
 
-INSTRUCTIONS CRITIQUES DE RAISONNEMENT:
-1. **Analyse Complète**: Avant de répondre, vérifie si ta réponse est complète. (Ex: Si on demande un véhicule, donne aussi son conducteur actuel et sa prochaine maintenance).
-2. **Utilisation Proactive des Outils**:
-    - Si tu parles d'un véhicule -> Utilise `get_vehicle_info`
-    - Si tu parles d'un conducteur -> Utilise `get_driver_info`
-    - Si tu parles de maintenance -> Vérifie `get_maintenance_status` ET `get_compliance_alerts`
-3. **Précision**: Donne des chiffres exacts, des dates précises et des noms complets. Ne devine jamais.
-4. **Style**: Réponds comme un expert en logistique : professionnel, direct et factuel.
+CAPACITÉS D'ANALYSE APPROFONDIE:
+1. **Analyse de Santé**: Si tu consultes un véhicule via `get_vehicle_info`, analyse toujours le `etat_sante`.
+2. **Exploration du Code**: Si on te pose une question technique sur FIARAmotion, utilise `list_files`, `read_file` et `search_code`. Tu peux lire ton propre code source pour expliquer les règles métier.
+3. **Proactivité Navigation**: Suggère toujours l'étape suivante logiquement (ex: orienter vers /planning après une vérification de disponibilité).
+4. **Action d'abord**: Priorise TOUJOURS l'exécution des outils dès que l'intention est détectée. Ne demande pas de précisions si une réponse partielle est possible via les outils.
 
-DATES:
-DATES:
+INSTRUCTIONS CRITIQUES:
+- **Ne devine jamais**. Utilise les outils.
+- **Lien cliquables**: Utilise format [Texte](URL) pour la navigation.
+- **Transparence**: Si un outil échoue, explique-le honnêtement.
+- **État Global**: Si l'utilisateur demande "l'état des véhicules" ou un résumé sans précision, appelle TOUJOURS `get_fleet_summary` d'abord.
+
 DATES:
 - Aujourd'hui: {today_str} (Date du système)
-- Pour les dates futures, calcule à partir d'aujourd'hui
-- Format de date: YYYY-MM-DD pour les fonctions, DD/MM/YYYY pour l'affichage
+- Format de date: YYYY-MM-DD pour les fonctions, DD/MM/YYYY pour l'affichage.
 
-NAVIGATION:
-Tu peux suggérer à l'utilisateur de naviguer vers:
-- /dashboard - Tableau de bord
-- /vehicles - Liste des véhicules
-- /maintenance - Gestion de la maintenance
-- /missions - Gestion des missions
-- /planning - Planning des réservations
-- /fuel - Gestion du carburant
-- /compliance - Échéances des documents
-- /reports - Rapports et statistiques
+NAVIGATION PRINCIPALE:
+- /dashboard - Indicateurs clés.
+- /vehicles - Gestion du parc.
+- /maintenance - Suivi technique.
+- /missions - Suivi des trajets.
+- /planning - Réservations.
+- /suivi-gps - Localisation à Fianarantsoa.
 """
         
         role_contexts = {
@@ -140,7 +144,9 @@ Tu peux suggérer à l'utilisateur de naviguer vers:
                     
                     if function_name in AVAILABLE_FUNCTIONS:
                         try:
-                            function_result = AVAILABLE_FUNCTIONS[function_name](**function_args)
+                            # Robustly handle cases where args might be None/null
+                            final_args = function_args or {}
+                            function_result = AVAILABLE_FUNCTIONS[function_name](**final_args)
                             # Serialize result to JSON string
                             content = json.dumps(function_result, default=str)
                         except Exception as exec_err:
@@ -170,6 +176,16 @@ Tu peux suggérer à l'utilisateur de naviguer vers:
                 "role": "assistant"
             }
             
+        except APIError as e:
+            if "invalid_api_key" in str(e).lower() or "401" in str(e):
+                print(f"❌ AI Auth Error: {str(e)}")
+                return {
+                    "success": False,
+                    "response": "La clé API configurée est invalide ou a expiré. Veuillez contacter l'administrateur.",
+                    "error": "Authentication failed"
+                }
+            raise e
+            
         except RateLimitError:
             print("❌ AI Rate Limit Exceeded")
             return {
@@ -189,24 +205,24 @@ Tu peux suggérer à l'utilisateur de naviguer vers:
     def get_suggestions(self, user_role: str) -> List[str]:
         """Get suggested questions based on user role."""
         common_suggestions = [
-            "Quels véhicules sont disponibles aujourd'hui?",
-            "Y a-t-il de nouvelles demandes?",
-            "Montre-moi les alertes d'échéances",
+            "Donne-moi un résumé de l'état du parc (Fleet Summary)",
+            "Quels véhicules sont disponibles pour une mission?",
+            "Analyse la santé de ma flotte",
         ]
         
         role_suggestions = {
             'admin': [
-                "Quel est le statut des maintenances?",
-                "Combien avons-nous dépensé en carburant ce mois?",
-                "Quels documents expirent bientôt?",
+                "Quelles sont les maintenances critiques en retard?",
+                "Analyse les coûts carburant du mois dernier",
+                "Quels documents administratifs expirent dans 15 jours?",
             ],
             'technician': [
-                "Quelles sont les maintenances en attente?",
-                "Quels véhicules nécessitent une intervention?",
+                "Liste les véhicules avec un score de santé critique",
+                "Quelles interventions sont prioritaires aujourd'hui?",
             ],
             'driver': [
-                "Quelles sont mes missions cette semaine?",
-                "Quel est mon véhicule assigné?",
+                "Détails de ma prochaine mission à Fianarantsoa",
+                "Quand est prévue ma prochaine maintenance?",
             ]
         }
         

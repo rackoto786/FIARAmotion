@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FuelEntry, Vehicle, Driver } from '@/types';
+import { FuelEntry, Vehicle, Driver, User } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/common/DataTable';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useConfirm } from '@/contexts/ConfirmContext';
-import { Droplets, Plus, Edit, Trash2, Camera, Loader2, Sparkles, Search, CheckCircle2, XCircle, MoreVertical, Gauge, Coins, MapPin, ShieldCheck, Clock, ClipboardList, Filter, X, Upload, Eye, Calendar, TrendingUp } from 'lucide-react';
+import { Droplets, Plus, Edit, Trash2, Camera, Loader2, Sparkles, Search, CheckCircle2, XCircle, MoreVertical, Gauge, Coins, MapPin, ShieldCheck, Clock, ClipboardList, Filter, X, Upload, Eye, Calendar, TrendingUp, CreditCard, Fuel, AlertCircle, ChevronRight, Activity, Users, Car, BarChart3 } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { fuelService } from '@/services/fuelService';
 import { parseFuelTicketText } from '@/lib/ocrUtils';
@@ -37,11 +40,36 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui/tabs';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  SheetFooter,
+} from '@/components/ui/sheet';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn, formatDateFr } from '@/lib/utils';
-import { StatsCard } from '@/components/dashboard/StatsCard';
 import { apiClient } from '@/lib/api';
+import { StatsCard } from '@/components/dashboard/StatsCard';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 
 // As requested by user: exact column order and naming
 // Date, Heure, Numero_Ticket, Precedent_KM, Actuel_KM, KM_parcouru, 
@@ -71,6 +99,9 @@ const FuelPage: React.FC = () => {
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [otherStation, setOtherStation] = useState('');
+  const pageSize = 20;
 
   // Filters
   const [filterType, setFilterType] = useState<string>('all');
@@ -81,6 +112,96 @@ const FuelPage: React.FC = () => {
   const [filterVehicle, setFilterVehicle] = useState<string>('all');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [amountRange, setAmountRange] = useState<{ min: string, max: string }>({ min: '', max: '' });
+
+    const exportToPDF = () => {
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const title = "HISTORIQUE DES CONSOMMATIONS CARBURANT";
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      doc.text(title, 14, 15);
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100);
+      doc.text(`Généré le: ${new Date().toLocaleDateString('fr-FR')} | Filtres: ${filterVehicle !== 'all' ? vehicles.find(v => v.id === filterVehicle)?.immatriculation : 'Tous'}`, 14, 21);
+
+      const tableHeaders = [
+        ['DATE', 'VÉHICULE', 'TICKET #', 'KM PRÉC.', 'KM ACTUEL', 'DIST.', 'QTÉ (L)', 'PU', 'TOTAL (AR)', 'CONS.']
+      ];
+
+      const tableBody = filteredEntries.map(entry => [
+        formatDateFr(entry.date),
+        vehicles.find(v => v.id === entry.vehiculeId)?.immatriculation || '-', 
+        entry.numeroTicket || '-',
+        entry.precedentKm?.toLocaleString() || '0',
+        entry.actuelKm?.toLocaleString() || '0',
+        ((entry.actuelKm || 0) - (entry.precedentKm || 0)).toLocaleString(),
+        entry.quantiteAchetee?.toFixed(2) || '0',
+        entry.prixUnitaire?.toLocaleString() || '0',
+        entry.totalAchete?.toLocaleString() || '0',
+        entry.consommation100 ? `${entry.consommation100.toFixed(2)} L/100` : '-'
+      ]);
+
+      (autoTable as any)(doc, {
+        head: tableHeaders,
+        body: tableBody,
+        startY: 28,
+        theme: 'striped',
+        styles: { 
+          fontSize: 8, 
+          cellPadding: 3,
+          valign: 'middle'
+        },
+        headStyles: { 
+          fillColor: [71, 85, 105], 
+          textColor: 255,
+          fontStyle: 'bold',
+          halign: 'center'
+        },
+        columnStyles: {
+          0: { cellWidth: 25 },
+          1: { fontStyle: 'bold', cellWidth: 25 },
+          5: { halign: 'right' },
+          6: { halign: 'right' },
+          7: { halign: 'right' },
+          8: { halign: 'right', fontStyle: 'bold' },
+          9: { halign: 'right' }
+        },
+        didParseCell: (data: any) => {
+            if (data.section === 'body' && data.column.index >= 3) {
+                data.cell.styles.halign = 'right';
+            }
+        }
+      });
+
+      doc.save(`Historique_Carburant_${new Date().toISOString().split('T')[0]}.pdf`);
+    };
+
+  const hasActiveFilters =
+    filterType !== 'all' ||
+    filterStatus !== 'all' ||
+    dateRange.start !== '' ||
+    dateRange.end !== '' ||
+    filterStation !== 'all' ||
+    filterVehicle !== 'all' ||
+    amountRange.min !== '' ||
+    amountRange.max !== '';
+
+  const clearFilters = () => {
+    setFilterType('all');
+    setFilterStatus('all');
+    setDateRange({ start: '', end: '' });
+    setFilterStation('all');
+    setFilterVehicle('all');
+    setAmountRange({ min: '', max: '' });
+    setSearch('');
+    setCurrentPage(1);
+  };
 
   const [formData, setFormData] = useState<Partial<FuelEntry>>({
     vehiculeId: '',
@@ -127,11 +248,89 @@ const FuelPage: React.FC = () => {
     alerte: '',
   });
 
+  const [activeTab, setActiveTab] = useState<'history' | 'fleet'>('history');
   const { user } = useAuth();
+
+  const handleNewConsumption = (vehicleId?: string) => {
+    setEditingEntry(null);
+    setOtherStation('');
+    const selectedVehicle = vehicleId ? vehicles.find(v => v.id === vehicleId) : null;
+    const freshFormData: Partial<FuelEntry> = {
+      vehiculeId: vehicleId || '',
+      demandeurId: user?.id || '',
+      date: new Date().toISOString().split('T')[0],
+      heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      station: '',
+      produit: 'Gasoil',
+      precedentKm: 0,
+      actuelKm: 0,
+      kmParcouru: 0,
+      numeroTicket: '',
+      ticketImage: '',
+      soldeTicket: 0,
+      montantRecharge: 0,
+      montantRistourne: 0,
+      bonus: 0,
+      montantTransactionAnnuler: 0,
+      prixUnitaire: 0,
+      ancienSolde: 0,
+      totalAchete: 0,
+      differenceSolde: 0,
+      nouveauSolde: 0,
+      quantiteAchetee: 0,
+      quantiteRechargee: 0,
+      quantiteRestante: 0,
+      capaciteReservoir: 0,
+      coutAuKm: 0,
+      consommation100: 0,
+      distancePossible: 0,
+      distancePossibleRestant: 0,
+      statut: 'en_attente',
+      alerte: '',
+    };
+
+    if (vehicleId) {
+      // Use global recap data for the MUST ACCURATE latest balance
+      const recap = recapData.find(r => r.id === vehicleId);
+
+      if (recap) {
+        freshFormData.ancienSolde = recap.nouveauSolde || 0;
+        freshFormData.precedentKm = recap.actuelKm || 0;
+        freshFormData.prixUnitaire = (recap.derniereConsommation as any)?.prixUnitaire || 0;
+      } else {
+        // Fallback to entries if recap not found (though it should be)
+        const latest = fuelEntries.find(e => e.vehiculeId === vehicleId);
+        if (latest) {
+          freshFormData.ancienSolde = latest.nouveauSolde || 0;
+          freshFormData.precedentKm = latest.actuelKm || 0;
+          freshFormData.prixUnitaire = latest.prixUnitaire || 0;
+        }
+      }
+
+      const vehicle = vehicles.find(v => v.id === vehicleId);
+      if (vehicle) {
+        freshFormData.capaciteReservoir = vehicle.capacite_reservoir || 0;
+      }
+    }
+
+    setFormData(freshFormData);
+    setEditingEntry(null);
+    setIsDialogOpen(true);
+  };
+
 
   const { data: fuelEntries = [], isLoading } = useQuery({
     queryKey: ['fuelEntries', user?.role, user?.profileEmail || user?.email, filterStatus],
     queryFn: () => fuelService.getAll(user?.role, user?.profileEmail || user?.email, filterStatus),
+    refetchInterval: 5000,
+    refetchOnWindowFocus: true,
+    staleTime: 0
+  });
+
+  const { data: recapData = [] } = useQuery({
+    queryKey: ['fuelRecap'],
+    queryFn: () => fuelService.getRecapData(),
+    refetchInterval: 5000
   });
 
   const { data: vehicles = [] } = useQuery<Vehicle[]>({
@@ -140,6 +339,7 @@ const FuelPage: React.FC = () => {
       const res = await apiClient.get<Vehicle[]>('/vehicles');
       return res.data;
     },
+    refetchInterval: 60000,
   });
 
   const { data: drivers = [] } = useQuery<Driver[]>({
@@ -148,6 +348,7 @@ const FuelPage: React.FC = () => {
       const res = await apiClient.get<Driver[]>('/drivers');
       return res.data;
     },
+    refetchInterval: 60000,
   });
 
   const { data: users = [] } = useQuery<User[]>({
@@ -156,6 +357,7 @@ const FuelPage: React.FC = () => {
       const res = await apiClient.get<User[]>('/users');
       return res.data;
     },
+    refetchInterval: 60000,
   });
 
 
@@ -247,10 +449,14 @@ const FuelPage: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fuelEntries'] });
+      queryClient.invalidateQueries({ queryKey: ['fuelRecapData'] });
       queryClient.invalidateQueries({ queryKey: ['global-summary'] });
       setIsDialogOpen(false);
       setEditingEntry(null);
-      toast({ title: 'Succès', description: 'Enregistré avec succès', className: "bg-green-500 text-white" });
+      toast({ title: '✔ Opération réussie', description: ' Carburant enregistré avec succès', className: "bg-green-500 text-white" });
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
     },
     onError: (err: any) => toast({ title: 'Erreur', description: err.message, variant: 'destructive' })
   });
@@ -259,8 +465,12 @@ const FuelPage: React.FC = () => {
     mutationFn: (id: string) => fuelService.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fuelEntries'] });
+      queryClient.invalidateQueries({ queryKey: ['fuelRecapData'] });
       queryClient.invalidateQueries({ queryKey: ['global-summary'] });
-      toast({ title: 'Succès', description: 'Supprimé avec succès', className: "bg-green-500 text-white" });
+      toast({ title: '✔ Opération réussie', description: 'Carburant supprimé avec succès', className: "bg-green-500 text-white" });
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
     }
   });
 
@@ -270,64 +480,121 @@ const FuelPage: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fuelEntries'] });
+      queryClient.invalidateQueries({ queryKey: ['fuelRecapData'] });
       queryClient.invalidateQueries({ queryKey: ['global-summary'] });
-      toast({ title: 'Statut mis à jour', description: 'La demande a été traitée.', className: "bg-green-500 text-white" });
+      toast({ title: '✔ Statut mis à jour', description: 'La demande a été traitée.', className: "bg-green-500 text-white" });
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
     },
     onError: (err: any) => toast({ title: 'Erreur', description: err.message, variant: 'destructive' })
   });
 
-  const filteredEntries = fuelEntries.filter(e => {
-    // 1. Search Query
-    const matchesSearch =
-      e.numeroTicket?.toLowerCase().includes(search.toLowerCase()) ||
-      e.station?.toLowerCase().includes(search.toLowerCase()) ||
-      vehicles.find((v: any) => v.id === e.vehiculeId)?.immatriculation.toLowerCase().includes(search.toLowerCase());
+  const filteredEntries = useMemo(() => {
+    return fuelEntries.filter(e => {
+      // 1. Search Query
+      const matchesSearch =
+        e.numeroTicket?.toLowerCase().includes(search.toLowerCase()) ||
+        e.station?.toLowerCase().includes(search.toLowerCase()) ||
+        vehicles.find((v: any) => v.id === e.vehiculeId)?.immatriculation.toLowerCase().includes(search.toLowerCase());
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    // 2. Type Filter (Voiture / Moto)
-    if (filterType !== 'all') {
-      const vehicle = vehicles.find((v: any) => v.id === e.vehiculeId);
-      const vType = vehicle?.type_vehicule?.toLowerCase();
-      if (filterType === 'voiture' && vType === 'moto') return false;
-      if (filterType === 'moto' && vType !== 'moto') return false;
-    }
+      // 2. Type Filter (Voiture / Moto)
+      if (filterType !== 'all') {
+        const vehicle = vehicles.find((v: any) => v.id === e.vehiculeId);
+        const vType = vehicle?.type_vehicule?.toLowerCase();
+        if (filterType === 'voiture' && vType === 'moto') return false;
+        if (filterType === 'moto' && vType !== 'moto') return false;
+      }
 
-    // 3. Date Range Filter
-    if (dateRange.start && e.date < dateRange.start) return false;
-    if (dateRange.end && e.date > dateRange.end) return false;
+      // 3. Date Range Filter
+      if (dateRange.start && e.date < dateRange.start) return false;
+      if (dateRange.end && e.date > dateRange.end) return false;
 
-    // 4. Hour Filter
-    if (filterHour && e.heure && !e.heure.includes(filterHour)) return false;
+      // 4. Hour Filter
+      if (filterHour && e.heure && !e.heure.includes(filterHour)) return false;
 
-    // 5. Station Filter
-    if (filterStation !== 'all' && e.station !== filterStation) return false;
+      // 5. Station Filter
+      if (filterStation !== 'all' && e.station !== filterStation) return false;
 
-    // 6. Vehicle Filter
-    if (filterVehicle !== 'all' && e.vehiculeId !== filterVehicle) return false;
+      // 6. Vehicle Filter
+      if (filterVehicle !== 'all' && e.vehiculeId !== filterVehicle) return false;
 
-    // 7. Amount Range Filter (Total Achete)
-    if (amountRange.min && (e.totalAchete || 0) < Number(amountRange.min)) return false;
-    if (amountRange.max && (e.totalAchete || 0) > Number(amountRange.max)) return false;
+      // 7. Amount Range Filter (Total Achete)
+      if (amountRange.min && (e.totalAchete || 0) < Number(amountRange.min)) return false;
+      if (amountRange.max && (e.totalAchete || 0) > Number(amountRange.max)) return false;
 
-    // 8. Status Filter (Client-side fallback)
-    if (filterStatus !== 'all' && e.statut !== filterStatus) return false;
+      // 8. Status Filter (Client-side fallback)
+      if (filterStatus !== 'all' && e.statut !== filterStatus) return false;
 
-    return true;
-  });
+      return true;
+    });
+  }, [fuelEntries, vehicles, search, filterType, dateRange, filterHour, filterStation, filterVehicle, amountRange, filterStatus]);
+
+  const totalPages = Math.ceil(filteredEntries.length / pageSize);
+  const paginatedEntries = filteredEntries.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   // KPI Calculations
-  const pendingCount = fuelEntries.filter(e => e.statut === 'en_attente').length;
-  const acceptedCount = fuelEntries.filter(e => e.statut === 'valide').length;
-  const rejectedCount = fuelEntries.filter(e => e.statut === 'rejete').length;
-  const totalCount = fuelEntries.length;
+  const kpis = useMemo(() => {
+    const pending = fuelEntries.filter(e => e.statut === 'en_attente').length;
+    const accepted = fuelEntries.filter(e => e.statut === 'valide').length;
+    const rejected = fuelEntries.filter(e => e.statut === 'rejete').length;
+    const total = fuelEntries.length;
 
-  const kpis = [
-    { label: "Demandes en attente", value: pendingCount.toString(), icon: Clock, variant: "warning" as const, subtitle: "À valider" },
-    { label: "Demandes acceptées", value: acceptedCount.toString(), icon: CheckCircle2, variant: "success" as const, subtitle: "Validées" },
-    { label: "Demandes rejetées", value: rejectedCount.toString(), icon: XCircle, variant: "danger" as const, subtitle: "Annulées" },
-    { label: "Total des demandes", value: totalCount.toString(), icon: ClipboardList, variant: "primary" as const, subtitle: "Historique" },
-  ];
+    const currentMonth = new Date().getMonth();
+    const currentYear = new Date().getFullYear();
+
+    const soldeTotal = vehicles.reduce((acc, v) => {
+      const vehicleEntries = fuelEntries.filter(e => e.vehiculeId === v.id);
+      if (vehicleEntries.length === 0) return acc;
+      const latestEntry = fuelEntries.find(e => e.vehiculeId === v.id);
+      return acc + (latestEntry?.nouveauSolde || 0);
+    }, 0);
+    const consoMois = fuelEntries
+      .filter(e => {
+        const d = new Date(e.date);
+        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+      })
+      .reduce((acc, e) => acc + (e.quantiteAchetee || 0), 0);
+
+    const vehiculesActifs = new Set(fuelEntries.map(e => e.vehiculeId)).size;
+    const alertesRecharge = vehicles.filter(v => {
+      const vehicleEntries = fuelEntries.filter(e => e.vehiculeId === v.id);
+      if (vehicleEntries.length === 0) return false;
+      const latest = fuelEntries.find(e => e.vehiculeId === v.id);
+      const isLow = v.type_vehicule?.toLowerCase() === 'moto' ? (latest?.quantiteRestante || 0) < 5 : (latest?.quantiteRestante || 0) < 25;
+      return isLow;
+    }).length;
+
+    return [
+      { label: "SOLDE TOTAL CARTES", value: `${soldeTotal.toLocaleString()} Ar`, icon: CreditCard, variant: "primary" as const, subtitle: "+2.5%" },
+      { label: "CONSOMMATION MOIS", value: `${consoMois.toLocaleString()} L`, icon: Droplets, variant: "warning" as const, subtitle: "-5.2%" },
+      { label: "VÉHICULES ACTIFS", value: vehiculesActifs.toString(), icon: Fuel, variant: "success" as const, subtitle: "Stable" },
+      { label: "ALERTES RECHARGE", value: alertesRecharge.toString(), icon: AlertCircle, variant: "danger" as const, subtitle: "+1" },
+    ];
+  }, [fuelEntries, vehicles]);
+
+  // Chart Data Calculation (Last 6 months)
+  const chartData = useMemo(() => {
+    return Array.from({ length: 6 }).map((_, i) => {
+      const d = new Date();
+      d.setMonth(d.getMonth() - (5 - i));
+      const monthName = d.toLocaleString('fr-FR', { month: 'short' });
+      const month = d.getMonth();
+      const year = d.getFullYear();
+
+      const montant = fuelEntries
+        .filter(e => {
+          const ed = new Date(e.date);
+          return ed.getMonth() === month && ed.getFullYear() === year;
+        })
+        .reduce((acc, e) => acc + (e.totalAchete || 0), 0);
+
+      return { name: monthName, montant };
+    });
+  }, [fuelEntries]);
+
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -339,7 +606,9 @@ const FuelPage: React.FC = () => {
     if (!formData.demandeurId) errors.push("Demandeur");
     if (!formData.date) errors.push("Date");
     if (!formData.heure) errors.push("Heure");
-    if (!formData.station) errors.push("Station");
+    // Validation des stations
+    const finalStation = formData.station === "Autre" ? otherStation : formData.station;
+    if (!finalStation) errors.push("Station");
     if (!formData.numeroTicket) errors.push("N° Ticket");
 
     // Validation des montants et kilométrage
@@ -360,8 +629,12 @@ const FuelPage: React.FC = () => {
       return;
     }
 
-    saveMutation.mutate(formData);
+    saveMutation.mutate({
+      ...formData,
+      station: finalStation
+    });
   };
+
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -379,16 +652,16 @@ const FuelPage: React.FC = () => {
       <div className="flex justify-between items-center bg-card/40 backdrop-blur-md p-4 rounded-2xl border border-border/50">
         <PageHeader title="Gestion Carburant" description="Suivi détaillé selon vos spécifications" icon={Droplets} />
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setIsOcrDialogOpen(true)} className="gap-2 border-primary/20 text-primary hover:bg-primary/5 dark:bg-zinc-900/50">
-            <Sparkles className="h-4 w-4" /> Saisie Rapide (IA)
-          </Button>
-          <Button onClick={() => {
-            setEditingEntry(null);
-            setFormData(prev => ({ ...prev, demandeurId: user?.id }));
-            setIsDialogOpen(true);
-          }} className="gap-2 bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20">
-            <Plus className="h-4 w-4" /> Nouvelle entrée
-          </Button>
+          {user?.role !== 'direction' && (
+            <>
+              <Button variant="outline" onClick={() => setIsOcrDialogOpen(true)} className="gap-2 border-primary/20 text-primary hover:bg-primary/5 dark:bg-zinc-900/50">
+                <Sparkles className="h-4 w-4" /> Saisie Rapide (IA)
+              </Button>
+              <Button onClick={() => handleNewConsumption()} className="gap-2 bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20">
+                <Plus className="h-4 w-4" /> Nouvelle entrée
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -405,396 +678,653 @@ const FuelPage: React.FC = () => {
         ))}
       </div>
 
-      <div className="flex items-center gap-4 mb-6 p-4 bg-card/40 backdrop-blur-md rounded-2xl border border-border/50 shadow-sm">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Rechercher..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-10 h-10 rounded-full border-primary/10 bg-background/50"
-          />
+      {/* Dashboard View */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left Column: Chart */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card className="p-6 rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
+            <div className="flex justify-between items-center mb-6">
+              <div>
+                <h3 className="text-lg font-bold">Consommation Mensuelle (Ar)</h3>
+                <p className="text-sm text-muted-foreground">Aperçu de l'évolution des dépenses</p>
+              </div>
+              <Select defaultValue="6months">
+                <SelectTrigger className="w-[150px] bg-background/50 h-9 rounded-lg">
+                  <SelectValue placeholder="Période" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="6months">Derniers 6 mois</SelectItem>
+                  <SelectItem value="12months">Derniers 12 mois</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorConso" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="name"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 12, fill: '#64748b' }}
+                    dy={10}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 12, fill: '#64748b' }}
+                    tickFormatter={(value) => `${value}`}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                      borderRadius: '12px',
+                      border: 'none',
+                      boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="montant"
+                    stroke="#6366f1"
+                    strokeWidth={3}
+                    fillOpacity={1}
+                    fill="url(#colorConso)"
+                    animationDuration={1500}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
         </div>
 
-        <div className="flex items-center gap-2">
-          {(user?.role === 'admin' || user?.role === 'technician') && (
-            <Button
-              onClick={() => navigate('/fuel/year-end')}
-              variant="outline"
-              className="rounded-full border-primary/20 gap-2 px-4 h-10 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 backdrop-blur-sm transition-all"
-            >
-              <TrendingUp className="h-4 w-4 text-primary" />
-              <span className="text-sm font-semibold text-primary">Solde Fin d'Année</span>
-            </Button>
-          )}
+        {/* Right Column: Quick Actions & Activity */}
+        <div className="space-y-6">
+          <Card className="p-6 rounded-2xl border-border/50 shadow-sm bg-card/40 backdrop-blur-md">
+            <h3 className="text-lg font-bold mb-4">Actions Rapides</h3>
+            <div className="space-y-3">
+              {user?.role !== 'direction' && (
+                <Button
+                  onClick={() => handleNewConsumption()}
+                  className="w-full justify-start gap-4 h-16 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 border-none transition-all group px-4"
+                >
+                  <div className="p-2.5 rounded-lg bg-indigo-600 text-white group-hover:scale-110 transition-transform shadow-md shadow-indigo-200 dark:shadow-none">
+                    <Plus className="h-5 w-5" />
+                  </div>
+                  <div className="text-left">
+                    <div className="font-bold text-sm">Nouvelle Consommation</div>
+                    <div className="text-[10px] opacity-70">Enregistrer un plein véhicule</div>
+                  </div>
+                </Button>
+              )}
 
-          <Popover>
-            <PopoverTrigger asChild>
               <Button
                 variant="outline"
-                className={cn(
-                  "rounded-full border-primary/10 gap-2 px-4 h-10 bg-background/50 backdrop-blur-sm transition-all hover:border-primary/30",
-                  (filterType !== 'all' || filterStatus !== 'all' || dateRange.start !== '' || dateRange.end !== '' || filterHour !== '' || filterStation !== 'all' || filterVehicle !== 'all' || amountRange.min !== '' || amountRange.max !== '') && "bg-primary/5 border-primary/20"
-                )}
+                onClick={() => navigate('/fuel/recharge')}
+                className="w-full justify-start gap-4 h-16 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 border-none transition-all group px-4"
               >
-                <Filter className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium">Filtrer</span>
-                {(filterType !== 'all' || filterStatus !== 'all' || dateRange.start !== '' || dateRange.end !== '' || filterHour !== '' || filterStation !== 'all' || filterVehicle !== 'all' || amountRange.min !== '' || amountRange.max !== '') && (
-                  <Badge variant="default" className="ml-1 h-5 min-w-5 rounded-full p-0 flex items-center justify-center text-[10px] bg-primary text-white border-none">
-                    {(filterType !== 'all' ? 1 : 0) + (filterStatus !== 'all' ? 1 : 0) + (dateRange.start !== '' || dateRange.end !== '' ? 1 : 0) + (filterHour !== '' ? 1 : 0) + (filterStation !== 'all' ? 1 : 0) + (filterVehicle !== 'all' ? 1 : 0) + (amountRange.min !== '' || amountRange.max !== '' ? 1 : 0)}
-                  </Badge>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80 p-4 border-primary/10 bg-background/95 backdrop-blur-xl shadow-2xl rounded-2xl" align="end">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                  <h4 className="font-semibold text-sm">Filtres Carburant</h4>
-                  {(filterType !== 'all' || filterStatus !== 'all' || dateRange.start !== '' || dateRange.end !== '' || filterHour !== '' || filterStation !== 'all' || filterVehicle !== 'all') && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setFilterType('all');
-                        setFilterStatus('all');
-                        setDateRange({ start: '', end: '' });
-                        setFilterHour('');
-                        setFilterStation('all');
-                        setFilterVehicle('all');
-                        setAmountRange({ min: '', max: '' });
-                      }}
-                      className="h-8 px-2 text-xs text-muted-foreground hover:text-primary transition-colors"
-                    >
-                      Effacer
-                    </Button>
-                  )}
+                <div className="p-2.5 rounded-lg bg-emerald-600 text-white group-hover:scale-110 transition-transform shadow-md shadow-emerald-200 dark:shadow-none">
+                  <CreditCard className="h-5 w-5" />
                 </div>
+                <div className="text-left">
+                  <div className="font-bold text-sm">Recharger une Carte</div>
+                  <div className="text-[10px] opacity-70">Ajouter du solde sur une carte</div>
+                </div>
+              </Button>
 
-                <div className="space-y-4 pt-1">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Type de véhicule</Label>
-                      <Select value={filterType} onValueChange={setFilterType}>
-                        <SelectTrigger className="h-9 bg-muted/20 border-border/50 rounded-lg">
-                          <SelectValue placeholder="Type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Tous les types</SelectItem>
-                          <SelectItem value="voiture">Voitures</SelectItem>
-                          <SelectItem value="moto">Motos</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+              <Button
+                variant="outline"
+                onClick={() => navigate('/fuel/recap')}
+                className="w-full justify-start gap-4 h-16 rounded-xl bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/30 border-none transition-all group px-4"
+              >
+                <div className="p-2.5 rounded-lg bg-rose-600 text-white group-hover:scale-110 transition-transform shadow-md shadow-rose-200 dark:shadow-none">
+                  <AlertCircle className="h-5 w-5" />
+                </div>
+                <div className="text-left">
+                  <div className="font-bold text-sm">Véhicules en Alerte</div>
+                  <div className="text-[10px] opacity-70">Voir les cartes à faible solde</div>
+                </div>
+              </Button>
 
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Statut de validation</Label>
-                      <Select value={filterStatus} onValueChange={setFilterStatus}>
-                        <SelectTrigger className="h-9 bg-muted/20 border-border/50 rounded-lg">
-                          <SelectValue placeholder="Statut" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Tous les statuts</SelectItem>
-                          <SelectItem value="en_attente">En attente</SelectItem>
-                          <SelectItem value="valide">Validé</SelectItem>
-                          <SelectItem value="rejete">Rejeté</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+              <Button
+                variant="outline"
+                onClick={() => navigate('/fuel/year-end')}
+                className="w-full justify-start gap-4 h-16 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 border-none transition-all group px-4"
+              >
+                <div className="p-2.5 rounded-lg bg-indigo-600 text-white group-hover:scale-110 transition-transform shadow-md shadow-indigo-200 dark:shadow-none">
+                  <BarChart3 className="h-5 w-5" />
+                </div>
+                <div className="text-left">
+                  <div className="font-bold text-sm">Solde fin d'année</div>
+                  <div className="text-[10px] opacity-70">Suivi budgétaire annuel</div>
+                </div>
+              </Button>
+            </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2 col-span-2">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Période (Début - Fin)</Label>
-                      <div className="flex gap-2">
-                        <Input
-                          type="date"
-                          value={dateRange.start}
-                          onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-                          className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs"
-                          placeholder="Début"
-                        />
-                        <Input
-                          type="date"
-                          value={dateRange.end}
-                          onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-                          className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs"
-                          placeholder="Fin"
-                        />
+            <div className="mt-8">
+              <h4 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-4">Dernière Activité</h4>
+              <div className="space-y-4">
+                {fuelEntries.slice(0, 3).map((e, idx) => (
+                  <div key={idx} className="flex items-center justify-between group cursor-pointer" onClick={() => { setViewingEntry(e); setIsDetailsDialogOpen(true); }}>
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-muted/50 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                        <Activity className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold">{vehicles.find(v => v.id === e.vehiculeId)?.immatriculation || 'Inconnu'}</div>
+                        <div className="text-[10px] text-muted-foreground">{formatDateFr(e.date)}</div>
                       </div>
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Heure</Label>
-                      <Input
-                        type="time"
-                        value={filterHour}
-                        onChange={(e) => setFilterHour(e.target.value)}
-                        className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs"
-                      />
+                    <div className="text-xs font-bold text-right">
+                      {e.totalAchete?.toLocaleString()} Ar
                     </div>
                   </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Station de service</Label>
-                    <Select value={filterStation} onValueChange={setFilterStation}>
-                      <SelectTrigger className="h-9 bg-muted/20 border-border/50 rounded-lg">
-                        <SelectValue placeholder="Station" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">Toutes les stations</SelectItem>
-                        {STATION_OPTIONS.map(s => (
-                          <SelectItem key={s} value={s}>{s}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Montant (Min - Max)</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="number"
-                        value={amountRange.min}
-                        onChange={(e) => setAmountRange(prev => ({ ...prev, min: e.target.value }))}
-                        className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs"
-                        placeholder="Min (Ar)"
-                      />
-                      <Input
-                        type="number"
-                        value={amountRange.max}
-                        onChange={(e) => setAmountRange(prev => ({ ...prev, max: e.target.value }))}
-                        className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs"
-                        placeholder="Max (Ar)"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground ml-0.5">Véhicule</Label>
-                    <Select value={filterVehicle} onValueChange={setFilterVehicle}>
-                      <SelectTrigger className="h-9 bg-muted/20 border-border/50 rounded-lg text-xs">
-                        <SelectValue placeholder="Choisir un véhicule" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">Tous les véhicules</SelectItem>
-                        {vehicles.map(v => (
-                          <SelectItem key={v.id} value={v.id} className="text-xs">
-                            {v.immatriculation} ({v.marque})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+                ))}
               </div>
-            </PopoverContent>
-          </Popover>
-
-          {(filterType !== 'all' || filterStatus !== 'all' || dateRange.start !== '' || dateRange.end !== '' || filterHour !== '' || filterStation !== 'all' || filterVehicle !== 'all') && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setFilterType('all');
-                setFilterStatus('all');
-                setDateRange({ start: '', end: '' });
-                setFilterHour('');
-                setFilterStation('all');
-                setFilterVehicle('all');
-                setAmountRange({ min: '', max: '' });
-                setSearch('');
-              }}
-              className="h-9 w-9 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
+            </div>
+          </Card>
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-        <ScrollArea className="w-full h-[calc(100vh-20rem)] border rounded-md">
-          <table className="w-full border-collapse text-xs min-w-[2800px]">
-            <thead className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm shadow-md">
-              {/* Row 1: Grouped Headers */}
-              <tr className="border-b-2 border-border/60">
-                <th colSpan={3} className="border-r border-border/40 bg-gradient-to-br from-slate-50 to-slate-100/80 dark:from-slate-800/80 dark:to-slate-700/60 p-3 font-black text-[10px] uppercase tracking-wider text-slate-700 dark:text-slate-200 shadow-sm">Informations de base et identification du ticket</th>
-                <th colSpan={6} className="border-r border-border/40 bg-gradient-to-br from-blue-50 to-blue-100/70 dark:from-blue-900/40 dark:to-blue-800/30 p-3 font-black text-[10px] uppercase tracking-wider text-blue-700 dark:text-blue-300 shadow-sm">Données kilométriques et distance</th>
-                <th colSpan={11} className="border-r border-border/40 bg-gradient-to-br from-emerald-50 to-emerald-100/70 dark:from-emerald-900/40 dark:to-emerald-800/30 p-3 font-black text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-300 shadow-sm">Gestion financière et coûts</th>
-                <th colSpan={3} className="border-r border-border/40 bg-gradient-to-br from-slate-50 to-slate-100/60 dark:from-slate-900/60 dark:to-slate-800/40 p-3 font-black text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-400 shadow-sm">Gestion des quantités et du réservoir</th>
-                <th colSpan={4} className="border-r border-border/40 bg-gradient-to-br from-amber-50 to-amber-100/70 dark:from-amber-900/40 dark:to-amber-800/30 p-3 font-black text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-300 shadow-sm">Indicateurs de performance et alertes</th>
-                <th rowSpan={2} className="border-l-2 border-border/60 bg-gradient-to-b from-background via-background/95 to-muted/20 sticky right-0 z-40 p-3 font-black text-[10px] uppercase tracking-widest text-primary shadow-lg">Actions</th>
-              </tr>
-              {/* Row 2: Specific Columns */}
-              <tr className="bg-gradient-to-b from-muted/30 to-muted/50 border-b border-border/40">
-                {/* Base Info */}
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Date</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Heure</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">N° Ticket</th>
+      <div className="mt-8">
+        <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="space-y-6">
+          <div className="flex items-center justify-between bg-white dark:bg-zinc-900 p-2 rounded-2xl border border-border/50 shadow-sm">
+            <TabsList className="bg-transparent h-12 p-1 gap-2">
+              <TabsTrigger
+                value="history"
+                className="rounded-xl px-8 h-10 font-bold data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all gap-2"
+              >
+                <Clock className="h-4 w-4" />
+                Historique
+              </TabsTrigger>
+              <TabsTrigger
+                value="fleet"
+                className="rounded-xl px-8 h-10 font-bold data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all gap-2"
+              >
+                <Droplets className="h-4 w-4" />
+                État du Parc
+              </TabsTrigger>
+            </TabsList>
 
-                {/* KM Data */}
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Précédent KM</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Actuel KM</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">KM parcouru</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Distance possible QTEacheter (km)</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Distance possible QTErestant (km)</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-blue-600 dark:text-blue-400">Source d'energie P.U Ar/L</th>
+            {activeTab === 'history' && (
+              <div className="flex items-center gap-2 px-2">
+                <Search className="h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Rechercher..."
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="w-[200px] border-none bg-transparent h-8 focus-visible:ring-0 font-bold text-xs"
+                />
 
-                {/* Financial */}
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Ancien Solde</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Solde inscrit sur le Ticket</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground whitespace-normal">Différence Solde inscrit sur le Ticket / Ancien Solde</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Montant recharger</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Montant ristourne</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Bonus sur recharge carte</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Total Acheter (Montant total de l'achat)</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Montant transaction annuler</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Coût au Km</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Nouveau Solde</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground whitespace-normal">QTErestant (Quantité restante dans la carte)</th>
-
-                {/* Quantities */}
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">QTErecharger</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">QTEacheter</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Capacité de réservoir (L)</th>
-
-                {/* Performance */}
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Statut carburant</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Validation</th>
-                <th className="border-r border-border/30 p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Alerte</th>
-                <th className="p-2.5 font-bold text-[10px] uppercase tracking-wide text-muted-foreground">Consommation (L/100 km)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr><td colSpan={28} className="p-8 text-center"><Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" /><p className="mt-2 text-muted-foreground">Chargement des données...</p></td></tr>
-              ) : filteredEntries.length === 0 ? (
-                <tr><td colSpan={28} className="p-8 text-center text-muted-foreground">Aucune donnée trouvée</td></tr>
-              ) : (
-                filteredEntries.map((e) => (
-                  <tr key={e.id} className="group hover:bg-gradient-to-r hover:from-primary/5 hover:via-primary/3 hover:to-transparent transition-all duration-300 border-b border-border/20 last:border-0 text-center hover:shadow-sm">
-                    {/* Base Info */}
-                    <td className="border-r border-border/20 p-3 text-foreground/90 font-medium">{formatDateFr(e.date)}</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.heure || '-'}</td>
-                    <td className="border-r border-border/20 p-3 font-semibold text-primary">{e.numeroTicket || '-'}</td>
-
-                    {/* KM Data */}
-                    <td className="border-r border-border/20 p-3 text-foreground/80">{e.precedentKm?.toLocaleString()}</td>
-                    <td className="border-r border-border/20 p-3 text-foreground/80">{e.actuelKm?.toLocaleString()}</td>
-                    <td className="border-r border-border/20 p-3 bg-blue-50/30 dark:bg-blue-900/10 font-bold text-blue-700 dark:text-blue-400">{e.kmParcouru?.toLocaleString()}</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.distancePossible?.toFixed(0)}</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.distancePossibleRestant?.toFixed(0)}</td>
-                    <td className="border-r border-border/20 p-3 text-right font-semibold text-foreground/90">{e.prixUnitaire?.toLocaleString()} Ar</td>
-
-                    {/* Financial */}
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.ancienSolde?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.soldeTicket?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right font-semibold" style={{ color: (e.differenceSolde || 0) < 0 ? 'rgb(239 68 68)' : 'inherit' }}>
-                      {e.differenceSolde?.toLocaleString()} Ar
-                    </td>
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.montantRecharge?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.montantRistourne?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.bonus?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right bg-emerald-50/30 dark:bg-emerald-900/10 font-bold text-emerald-700 dark:text-emerald-400">{e.totalAchete?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-right text-muted-foreground">{e.montantTransactionAnnuler?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.coutAuKm?.toFixed(3)}</td>
-                    <td className="border-r border-border/20 p-3 text-right font-bold text-blue-600 dark:text-blue-400">{e.nouveauSolde?.toLocaleString()} Ar</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.quantiteRestante?.toFixed(2)} L</td>
-
-                    {/* Quantities */}
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.quantiteRechargee?.toFixed(2)} L</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.quantiteAchetee?.toFixed(2)} L</td>
-                    <td className="border-r border-border/20 p-3 text-muted-foreground">{e.capaciteReservoir || '-'}</td>
-
-                    {/* Performance */}
-                    <td className="border-r border-border/20 p-3">
-                      <Badge
-                        variant={e.statut_carburant === 'Dépassement' ? 'destructive' : 'outline'}
-                        className={cn(
-                          "text-[10px] px-2 py-0.5 font-bold border-none",
-                          e.statut_carburant === 'Dépassement'
-                            ? "bg-red-500 text-white shadow-sm shadow-red-200 dark:shadow-red-900/30"
-                            : "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20"
-                        )}
-                      >
-                        {e.statut_carburant === 'Dépassement' ? 'Dépassement' : 'Normal'}
-                      </Badge>
-                    </td>
-                    <td className="border-r border-border/20 p-3">
-                      {e.statut === 'valide' ? (
-                        <Badge className="bg-green-500 hover:bg-green-600 text-white border-none shadow-sm shadow-green-200 dark:shadow-green-900/30 text-[10px] gap-1 px-2 py-0.5">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>Validé</span>
-                        </Badge>
-                      ) : e.statut === 'rejete' ? (
-                        <Badge variant="destructive" className="text-[10px] gap-1 px-2 py-0.5 shadow-sm shadow-red-200 dark:shadow-red-900/30 border-none">
-                          <XCircle className="h-3 w-3" />
-                          <span>Rejeté</span>
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] gap-1 px-2 py-0.5 bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20">
-                          <Clock className="h-3 w-3" />
-                          <span>En attente</span>
-                        </Badge>
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button variant="ghost" size="sm" className="relative h-8 rounded-lg gap-2 text-[10px] font-black hover:bg-slate-100 dark:hover:bg-zinc-800">
+                      <Filter className="h-3.5 w-3.5" />
+                      FILTRER
+                      {hasActiveFilters && (
+                        <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-indigo-600 rounded-full border-2 border-white dark:border-zinc-900" />
                       )}
-                    </td>
-                    <td className="border-r border-border/20 p-3 italic text-muted-foreground">{e.alerte || '-'}</td>
-                    <td className="p-3 font-bold bg-amber-50/30 dark:bg-amber-900/10 text-amber-700 dark:text-amber-400">{e.consommation100?.toFixed(2)}</td>
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent className="w-[400px] sm:w-[540px] premium-scrollbar overflow-y-auto">
+                    <SheetHeader className="pb-6 border-b">
+                      <SheetTitle className="text-2xl font-black tracking-tight flex items-center gap-2">
+                        <Filter className="h-6 w-6 text-indigo-600" />
+                        Filtres Avancés
+                      </SheetTitle>
+                      <SheetDescription className="font-medium">
+                        Affinez votre recherche dans l'historique des transactions.
+                      </SheetDescription>
+                    </SheetHeader>
 
-                    <td className="sticky right-0 bg-background/95 backdrop-blur-sm border-l-2 border-border/40 p-2 z-10 w-[60px] shadow-[-6px_0_8px_-2px_rgba(0,0,0,0.08)]">
-                      <div className="flex justify-center items-center h-full">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-primary/10 hover:text-primary transition-all duration-300">
-                              <MoreVertical className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-48">
-                            <DropdownMenuItem onClick={() => { setViewingEntry(e); setIsDetailsDialogOpen(true); }}>
-                              <Eye className="mr-2 h-4 w-4" />
-                              <span>Détails</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {(user?.role === 'admin' || user?.role === 'technician') && e.statut === 'en_attente' && (
-                              <>
-                                <DropdownMenuItem onClick={() => statusMutation.mutate({ id: e.id, status: 'valide' })} className="text-green-600 focus:text-green-700 focus:bg-green-50">
-                                  <CheckCircle2 className="mr-2 h-4 w-4" />
-                                  <span>Accepter</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => statusMutation.mutate({ id: e.id, status: 'rejete' })} className="text-red-600 focus:text-red-700 focus:bg-red-50">
-                                  <XCircle className="mr-2 h-4 w-4" />
-                                  <span>Rejeter</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                              </>
-                            )}
-                            <DropdownMenuItem onClick={() => { setEditingEntry(e); setFormData({ ...e }); setIsDialogOpen(true); }}>
-                              <Edit className="mr-2 h-4 w-4" />
-                              <span>Modifier</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={async () => {
-                              const confirmed = await confirm({
-                                title: "Supprimer l'entrée",
-                                description: "Êtes-vous sûr de vouloir supprimer cette entrée de carburant ?",
-                                confirmText: "Supprimer",
-                                variant: "destructive"
-                              });
-                              if (confirmed) deleteMutation.mutate(e.id);
-                            }} className="text-destructive focus:text-destructive">
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              <span>Supprimer</span>
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                    <div className="py-8 space-y-8">
+                      {/* Vehicle selection */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Véhicule</Label>
+                        <Select value={filterVehicle} onValueChange={setFilterVehicle}>
+                          <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold">
+                            <SelectValue placeholder="Tous les véhicules" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Tous les véhicules</SelectItem>
+                            {vehicles.map(v => (
+                              <SelectItem key={v.id} value={v.id}>{v.immatriculation} ({v.marque})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
-                    </td>
-                  </tr>
-                ))
+
+                      {/* Date Range */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Période (Intervalle)</Label>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] font-bold opacity-60">Du</p>
+                            <Input
+                              type="date"
+                              value={dateRange.start}
+                              onChange={e => setDateRange(prev => ({ ...prev, start: e.target.value }))}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] font-bold opacity-60">Au</p>
+                            <Input
+                              type="date"
+                              value={dateRange.end}
+                              onChange={e => setDateRange(prev => ({ ...prev, end: e.target.value }))}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Amount Range */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Montant (Intervalle)</Label>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] font-bold opacity-60">Min (Ar)</p>
+                            <Input
+                              type="number"
+                              placeholder="0"
+                              value={amountRange.min}
+                              onChange={e => setAmountRange(prev => ({ ...prev, min: e.target.value }))}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] font-bold opacity-60">Max (Ar)</p>
+                            <Input
+                              type="number"
+                              placeholder="1.000.000"
+                              value={amountRange.max}
+                              onChange={e => setAmountRange(prev => ({ ...prev, max: e.target.value }))}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Station selection */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Station Service</Label>
+                        <Select value={filterStation} onValueChange={setFilterStation}>
+                          <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold">
+                            <SelectValue placeholder="Toutes les stations" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Toutes les stations</SelectItem>
+                            {STATION_OPTIONS.map(s => (
+                              <SelectItem key={s} value={s}>{s}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Vehicle Type selection */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Type de véhicule</Label>
+                        <div className="flex gap-2">
+                          {['all', 'voiture', 'moto'].map(t => (
+                            <Button
+                              key={t}
+                              variant={filterType === t ? 'default' : 'outline'}
+                              onClick={() => setFilterType(t)}
+                              className={cn(
+                                "flex-1 h-12 rounded-xl font-bold text-[10px] uppercase tracking-wider",
+                                filterType === t && "bg-indigo-600 text-white shadow-lg shadow-indigo-200"
+                              )}
+                            >
+                              {t === 'all' ? 'Tous' : t}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Status selection */}
+                      <div className="space-y-3">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">Statut de validation</Label>
+                        <Select value={filterStatus} onValueChange={setFilterStatus}>
+                          <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-900 border-none rounded-xl font-bold">
+                            <SelectValue placeholder="Tous les statuts" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Tous les statuts</SelectItem>
+                            <SelectItem value="en_attente">En Attente</SelectItem>
+                            <SelectItem value="valide">Validé</SelectItem>
+                            <SelectItem value="rejete">Rejeté</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <SheetFooter className="border-t pt-6">
+                      <Button
+                        variant="ghost"
+                        onClick={clearFilters}
+                        disabled={!hasActiveFilters}
+                        className="w-full h-12 rounded-xl font-black text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 gap-2"
+                      >
+                        <X className="h-4 w-4" />
+                        REINITIALISER LES FILTRES
+                      </Button>
+                    </SheetFooter>
+                  </SheetContent>
+                </Sheet>
+
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={exportToPDF}
+                  className="h-8 rounded-lg gap-2 text-[10px] font-black hover:bg-indigo-50 dark:hover:bg-indigo-900/20 text-indigo-600"
+                >
+                  <Upload className="h-3.5 w-3.5 rotate-180" />
+                  EXPORTER PDF
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <TabsContent value="history" className="space-y-6 border-none p-0 outline-none">
+            <div className="rounded-[32px] border border-border/50 bg-white dark:bg-zinc-900 shadow-xl overflow-hidden">
+              <div className="p-6 border-b border-border/40 flex justify-between items-center bg-zinc-50/50 dark:bg-zinc-800/20">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-3">
+                    <h3 className="font-black text-lg tracking-tight">Journal des Transactions</h3>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground uppercase font-black opacity-60">Historique complet des pleins & consommations</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl">
+                    <Button
+                      variant={filterType === 'all' ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => setFilterType('all')}
+                      className="h-8 rounded-lg text-[10px] font-black"
+                    >TOUS</Button>
+                    <Button
+                      variant={filterType === 'voiture' ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => setFilterType('voiture')}
+                      className="h-8 rounded-lg text-[10px] font-black"
+                    >AUTO</Button>
+                    <Button
+                      variant={filterType === 'moto' ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => setFilterType('moto')}
+                      className="h-8 rounded-lg text-[10px] font-black"
+                    >MOTO</Button>
+                  </div>
+                </div>
+              </div>
+              <ScrollArea className="w-full">
+                <div className="min-w-[1400px]">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b bg-zinc-50/30 dark:bg-zinc-900/30">
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Date</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Véhicule</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">N° Ticket</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Solde Initial</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Achat</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Nouveau Solde</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Quantité</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground">Statut</th>
+                        <th className="p-4 text-left text-[9px] font-black uppercase text-muted-foreground text-right pr-12">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/20">
+                      {isLoading ? (
+                        <tr><td colSpan={9} className="p-8 text-center"><Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" /><p className="mt-2 text-muted-foreground">Chargement des données...</p></td></tr>
+                      ) : filteredEntries.length === 0 ? (
+                        <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">Aucune donnée trouvée</td></tr>
+                      ) : (
+                        paginatedEntries.map((e, idx) => (
+                          <tr key={idx} className="hover:bg-muted/30 transition-colors group">
+                            <td className="p-4 py-5 text-sm font-bold opacity-80">{formatDateFr(e.date)}</td>
+                            <td className="p-4 py-5">
+                              <div className="flex items-center gap-2">
+                                {vehicles.find(v => v.id === e.vehiculeId)?.type_vehicule?.toLowerCase() === 'moto'
+                                  ? <Activity className="h-4 w-4 text-orange-500" />
+                                  : <Fuel className="h-4 w-4 text-indigo-500" />}
+                                <span className="font-black tracking-tight">{vehicles.find(v => v.id === e.vehiculeId)?.immatriculation || '—'}</span>
+                              </div>
+                            </td>
+                            <td className="p-4 py-5 font-mono text-xs font-black opacity-60">#{e.numeroTicket || '---'}</td>
+                            <td className="p-4 py-5 text-sm font-bold text-muted-foreground">{e.ancienSolde?.toLocaleString()} Ar</td>
+                            <td className="p-4 py-5 text-sm font-black text-indigo-600">{e.totalAchete?.toLocaleString()} Ar</td>
+                            <td className="p-4 py-5">
+                              <span className="text-sm font-black text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">
+                                {e.nouveauSolde?.toLocaleString()} Ar
+                              </span>
+                            </td>
+                            <td className="p-4 py-5 text-xs font-black opacity-70">{e.quantiteAchetee?.toFixed(2)} L</td>
+                            <td className="p-4 py-5">
+                              <Badge variant={e.statut === 'valide' ? 'default' : e.statut === 'rejete' ? 'destructive' : 'outline'} className="rounded-lg text-[10px] font-black uppercase">
+                                {e.statut}
+                              </Badge>
+                            </td>
+                            <td className="p-4 py-5 text-right pr-6">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="rounded-xl border-border/50 shadow-xl">
+                                  <DropdownMenuItem onClick={() => { setViewingEntry(e); setIsDetailsDialogOpen(true); }}>
+                                    <Eye className="mr-2 h-4 w-4" /> Détails
+                                  </DropdownMenuItem>
+                                  {user?.role !== 'direction' && (
+                                    <>
+                                      <DropdownMenuItem onClick={() => {
+                                        setEditingEntry(e);
+                                        setFormData({ ...e });
+                                        if (e.station && !STATION_OPTIONS.filter(s => s !== "Autre").includes(e.station)) {
+                                          setFormData(prev => ({ ...prev, station: "Autre" }));
+                                          setOtherStation(e.station);
+                                        } else {
+                                          setOtherStation('');
+                                        }
+                                        setIsDialogOpen(true);
+                                      }}>
+                                        <Edit className="mr-2 h-4 w-4" /> Modifier
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        onClick={async () => {
+                                          const confirmed = await confirm({
+                                            title: "Supprimer l'entrée",
+                                            description: "Êtes-vous sûr de vouloir supprimer cette entrée ?",
+                                            confirmText: "Supprimer",
+                                            variant: "destructive"
+                                          });
+                                          if (confirmed) deleteMutation.mutate(e.id);
+                                        }}
+                                        className="text-red-500"
+                                      >
+                                        <Trash2 className="mr-2 h-4 w-4" /> Supprimer
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+
+              {totalPages > 1 && (
+                <div className="p-4 border-t border-border/40 bg-zinc-50/30 dark:bg-zinc-900/30">
+                  <Pagination>
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setCurrentPage(prev => Math.max(1, prev - 1));
+                          }}
+                          className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                        />
+                      </PaginationItem>
+
+                      {[...Array(totalPages)].map((_, i) => {
+                        const page = i + 1;
+                        // Show first, last, and pages around current
+                        if (
+                          page === 1 ||
+                          page === totalPages ||
+                          (page >= currentPage - 1 && page <= currentPage + 1)
+                        ) {
+                          return (
+                            <PaginationItem key={page}>
+                              <PaginationLink
+                                href="#"
+                                isActive={currentPage === page}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setCurrentPage(page);
+                                }}
+                                className="cursor-pointer"
+                              >
+                                {page}
+                              </PaginationLink>
+                            </PaginationItem>
+                          );
+                        } else if (
+                          page === currentPage - 2 ||
+                          page === currentPage + 2
+                        ) {
+                          return (
+                            <PaginationItem key={page}>
+                              <PaginationEllipsis />
+                            </PaginationItem>
+                          );
+                        }
+                        return null;
+                      })}
+
+                      <PaginationItem>
+                        <PaginationNext
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setCurrentPage(prev => Math.min(totalPages, prev + 1));
+                          }}
+                          className={currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                  <div className="text-[10px] text-center text-muted-foreground mt-2 font-medium">
+                    Affichage de {paginatedEntries.length} sur {filteredEntries.length} entrées
+                  </div>
+                </div>
               )}
-            </tbody>
-          </table>
-          <ScrollBar orientation="horizontal" className="z-30 h-2.5 bg-blue-500/10 hover:bg-blue-500/20 transition-colors" />
-          <ScrollBar orientation="vertical" className="z-30" />
-        </ScrollArea>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="fleet" className="space-y-6 border-none p-0 outline-none">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {vehicles.map(v => {
+                const recap = recapData.find(r => r.id === v.id);
+                // Fallback to entries if recap not found
+                const latest = recap || fuelEntries.find(e => e.vehiculeId === v.id);
+
+                const isLow = recap ? recap.isLowFuel : (v.type_vehicule?.toLowerCase() === 'moto' ? (latest?.quantiteRestante || 0) < 5 : (latest?.quantiteRestante || 0) < 25);
+
+                const unitPrice = recap?.prixUnitaire || (latest as any)?.prixUnitaire;
+
+                return (
+                  <Card key={v.id} className="group overflow-hidden border-none shadow-xl hover:shadow-2xl transition-all duration-300 rounded-[32px] bg-white dark:bg-zinc-900 border border-border/50">
+                    <CardContent className="p-6 space-y-6">
+                      <div className="flex items-start justify-between">
+                        <div className={cn(
+                          "p-3 rounded-2xl shadow-lg transition-transform group-hover:scale-110",
+                          isLow ? "bg-red-500 text-white shadow-red-200" : "bg-indigo-600 text-white shadow-indigo-200"
+                        )}>
+                          <Car className="h-6 w-6" />
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] font-black uppercase text-muted-foreground tracking-widest mb-1">Solde Actuel</p>
+                          <p className={cn(
+                            "text-xl font-black tabular-nums",
+                            isLow ? "text-red-600" : "text-emerald-600"
+                          )}>
+                            {latest?.nouveauSolde?.toLocaleString() || 0} <span className="text-xs font-bold opacity-60">Ar</span>
+                          </p>
+                          {unitPrice > 0 && (
+                            <div className="mt-1.5 flex justify-end">
+                              <Badge variant="outline" className="text-[8px] font-black border-emerald-500/20 text-emerald-600 bg-emerald-50/50 dark:bg-emerald-900/10 rounded-md py-0 px-1.5">
+                                 {unitPrice.toLocaleString()} Ar/L
+                              </Badge>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="rounded-lg border-border/60 text-[9px] px-2 py-0 font-bold uppercase">
+                            {v.type_vehicule}
+                          </Badge>
+                          {isLow && (
+                            <Badge variant="destructive" className="rounded-lg text-[9px] px-2 py-0 font-bold uppercase animate-pulse shadow-sm shadow-red-200">
+                              ALERTE STOCK
+                            </Badge>
+                          )}
+                        </div>
+                        <h4 className="text-xl font-black tracking-tight">{v.immatriculation}</h4>
+                        <p className="text-sm font-medium text-muted-foreground">{v.marque} {v.modele}</p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4 pt-4 border-t border-border/40">
+                        <div>
+                          <p className="text-[9px] font-black uppercase text-muted-foreground mb-0.5">Stock Restant</p>
+                          <p className={cn("text-sm font-black", isLow ? "text-red-600" : "text-indigo-600")}>
+                            {latest?.quantiteRestante?.toFixed(1) || 0} <span className="text-[10px] opacity-60">L</span>
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-black uppercase text-muted-foreground mb-0.5">Kilométrage</p>
+                          <p className="text-sm font-black text-slate-700 dark:text-slate-300">
+                            {v.kilometrage_actuel?.toLocaleString() || 0} <span className="text-[10px] opacity-60">km</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {user?.role !== 'direction' && (
+                        <Button
+                          onClick={() => handleNewConsumption(v.id)}
+                          className={cn(
+                            "w-full h-12 rounded-2xl font-black text-[10px] uppercase tracking-wider transition-all active:scale-95 gap-2 shadow-lg",
+                            isLow ? "bg-red-600 hover:bg-red-700 text-white shadow-red-200" : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200"
+                          )}
+                        >
+                          <Plus className="h-4 w-4" />
+                          Nouvelle Consommation
+                        </Button>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* OCR Quick Fill Dialog */}
@@ -871,343 +1401,437 @@ const FuelPage: React.FC = () => {
       </Dialog >
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-6xl max-h-[96vh] p-0 flex flex-col overflow-hidden border-border bg-background dark:bg-zinc-950 shadow-2xl">
-          <div className="flex h-full w-full overflow-hidden">
-            {/* --- Left Navigation Sidebar --- */}
-            <div className="hidden md:flex w-52 bg-muted/40 border-r border-border flex-col p-4 gap-4 sticky top-0 h-full">
-              <div className="flex items-center gap-2 mb-4">
-                <Droplets className="h-5 w-5 text-blue-600" />
-                <span className="font-bold text-xs text-blue-600 dark:text-blue-400 uppercase tracking-tighter">Navigation</span>
+        <DialogContent className="max-w-4xl h-[95vh] p-0 overflow-hidden bg-zinc-50 dark:bg-zinc-950 border-none rounded-[40px] shadow-2xl">
+          <div className="flex flex-col h-full">
+            <DialogHeader className="p-8 border-b border-border bg-white dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="p-3 rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 dark:shadow-none">
+                    <Plus className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-2xl font-black tracking-tight leading-tight">
+                      {editingEntry ? 'Modifier la Consommation' : 'Nouvelle Consommation'}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm font-medium opacity-70">
+                      Saisie complète des données de ravitaillement
+                    </DialogDescription>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setIsDialogOpen(false)} className="rounded-full">
+                  <X className="h-5 w-5" />
+                </Button>
               </div>
+            </DialogHeader>
 
-              {[
-                { id: 'section-base', label: 'Identification', icon: '1' },
-                { id: 'section-km', label: 'Kilométrage', icon: '2' },
-                { id: 'section-finance', label: 'Finances', icon: '3' },
-                { id: 'section-performance', label: 'Performance', icon: '4' },
-                { id: 'section-actions', label: 'Validation', icon: '✓' }
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    const el = document.getElementById(item.id);
-                    if (el) {
-                      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                  }}
-                  className="flex items-center gap-3 text-left p-3 rounded-lg hover:bg-background dark:hover:bg-zinc-800/50 transition-all text-xs font-semibold text-muted-foreground hover:text-foreground active:scale-95"
-                >
-                  <span className="flex items-center justify-center h-5 w-5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px]">{item.icon}</span>
-                  {item.label}
-                </button>
-              ))}
+            <div className="flex-1 min-h-0 relative overflow-hidden">
+              <div className="absolute inset-0 overflow-y-auto premium-scrollbar bg-slate-50/50 dark:bg-zinc-950/50 p-8">
+                <form onSubmit={handleSubmit}>
+                  <div className="max-w-3xl mx-auto space-y-12 pb-24">
 
-              <div className="mt-auto pt-4 border-t border-border">
-                <p className="text-[10px] text-muted-foreground/30 text-center font-medium">Réglages réseau: 192.168.1.29</p>
-              </div>
-            </div>
-
-            {/* --- Right Content Area --- */}
-            <div className="flex-1 flex flex-col h-full overflow-hidden bg-background dark:bg-zinc-950">
-              <DialogHeader className="p-6 border-b border-border bg-card/50 dark:bg-zinc-900/50">
-                <DialogTitle className="flex items-center gap-2">
-                  <Droplets className="h-5 w-5 text-blue-600" />
-                  {editingEntry ? 'Modifier l\'entrée carburant' : 'Enregistrer une nouvelle transaction'}
-                </DialogTitle>
-                <DialogDescription>
-                  Remplissez le formulaire ci-dessous pour {editingEntry ? 'modifier' : 'ajouter'} une entrée.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="flex-1 overflow-y-scroll premium-scrollbar pr-1 max-h-[calc(96vh-120px)] bg-slate-50/30 dark:bg-zinc-900/10">
-                <form onSubmit={handleSubmit} className="space-y-12 p-8">
-
-                  {/* --- Section 1: Identification --- */}
-                  <div id="section-base" className="space-y-4 scroll-mt-10">
-                    <h3 className="text-sm font-bold border-l-4 border-blue-600 pl-2 text-blue-600 dark:text-blue-500">1. INFORMATIONS DE BASE ET TICKET</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Véhicule *</Label>
-                        <Select value={formData.vehiculeId} onValueChange={v => setFormData({ ...formData, vehiculeId: v })}>
-                          <SelectTrigger className="dark:bg-zinc-800/50 border-border/50"><SelectValue placeholder="Choisir" /></SelectTrigger>
-                          <SelectContent>
-                            {vehicles
-                              .filter((v: any) => {
-                                // Admin, Technician, and Direction see all vehicles
-                                if (user?.role !== 'collaborator' && user?.role !== 'driver') return true;
-
-                                // For collaborators and drivers, try to find their driver profile
-                                const userEmail = (user?.email || '').toLowerCase();
-                                const profileEmail = (user?.profileEmail || '').toLowerCase();
-                                const userName = (user?.name || '').toLowerCase();
-
-                                const currentDriver = drivers?.find((d: any) => {
-                                  const driverEmail = (d.email || '').toLowerCase();
-                                  const driverFullName = `${d.nom} ${d.prenom}`.toLowerCase();
-                                  return driverEmail === userEmail ||
-                                    driverEmail === profileEmail ||
-                                    driverFullName.includes(userName) ||
-                                    userName.includes(d.nom.toLowerCase());
-                                });
-
-                                // Fallback: if no specific driver profile is found for a collaborator/driver,
-                                // allow them to see all vehicles so they aren't blocked, 
-                                // but prioritize their assigned one if found.
-                                if (!currentDriver) return true;
-
-                                // Bidirectional check: 
-                                // 1. Driver has vehicle assigned (vehiculeAssigne)
-                                // 2. Vehicle has driver assigned (conducteur_id)
-                                const isAssigned = v.id === currentDriver.vehiculeAssigne || v.conducteur_id === currentDriver.id;
-
-                                // If the driver HAS an assignment, only show that assignment.
-                                // If they exist but have NO assignment yet, show all to let them pick.
-                                if (currentDriver.vehiculeAssigne || v.conducteur_id === currentDriver.id) {
-                                  return isAssigned;
-                                }
-
-                                return true;
-                              })
-                              .map((v: any) => <SelectItem key={v.id} value={v.id}>{v.immatriculation} ({v.marque})</SelectItem>)
-                            }
-                          </SelectContent>
-                        </Select>
+                    {/* Section 1: Identification */}
+                    <div className="space-y-6">
+                      <div className="flex items-center gap-2 border-l-4 border-indigo-600 pl-4 py-1">
+                        <h3 className="text-lg font-black tracking-tight">1. Identification</h3>
+                        <Badge variant="outline" className="text-[10px] font-bold">REQUIS</Badge>
                       </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Demandeur *</Label>
-                        <Select
-                          value={formData.demandeurId}
-                          onValueChange={v => setFormData({ ...formData, demandeurId: v })}
-                          disabled={user?.role === 'collaborator' || user?.role === 'driver'}
-                        >
-                          <SelectTrigger className="dark:bg-zinc-800/50 border-border/50"><SelectValue placeholder="Choisir" /></SelectTrigger>
-                          <SelectContent>
-                            {users.map((u: any) => (
-                              <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Station de Service</Label>
-                        <Select value={formData.station} onValueChange={v => setFormData({ ...formData, station: v })}>
-                          <SelectTrigger className="dark:bg-zinc-800/50 border-border/50"><SelectValue placeholder="Choisir" /></SelectTrigger>
-                          <SelectContent>
-                            {STATION_OPTIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-border/50 shadow-sm transition-all hover:shadow-md">
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <Fuel className="h-4 w-4 text-muted-foreground" />
+                            Véhicule
+                          </Label>
+                          <Select value={formData.vehiculeId} onValueChange={v => {
+                            const selectedVehicle = vehicles.find(veh => veh.id === v);
+                            const recap = recapData.find(r => r.id === v);
 
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Date *</Label>
-                        <Input type="date" className="dark:bg-zinc-800/50" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Heure</Label>
-                        <Input type="time" className="dark:bg-zinc-800/50" value={formData.heure} onChange={e => setFormData({ ...formData, heure: e.target.value })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">N° Ticket</Label>
-                        <Input placeholder="T-0000" className="dark:bg-zinc-800/50" value={formData.numeroTicket}
-                          onChange={(e) => setFormData({ ...formData, numeroTicket: e.target.value })}
-                          placeholder="ex: T-12345"
-                        />
-                      </div>
+                            setFormData(prev => ({
+                              ...prev,
+                              vehiculeId: v,
+                              ancienSolde: recap?.nouveauSolde || 0,
+                              precedentKm: recap?.actuelKm || 0,
+                              prixUnitaire: (recap?.derniereConsommation as any)?.prixUnitaire || prev.prixUnitaire,
+                              produit: selectedVehicle?.carburant?.toUpperCase() || prev.produit
+                            }));
+                          }}>
+                            <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl">
+                              <SelectValue placeholder="Sélectionner un véhicule" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {vehicles.map((v: any) => (
+                                <SelectItem key={v.id} value={v.id}>{v.immatriculation} ({v.marque})</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                      <div className="space-y-2">
-                        <Label className="text-blue-700 dark:text-blue-500 font-semibold">Solde inscrit sur le Ticket</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.soldeTicket} onChange={e => setFormData({ ...formData, soldeTicket: Number(e.target.value) })} />
-                      </div>
-                    </div>
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <CreditCard className="h-4 w-4 text-muted-foreground" />
+                            Carte Carburant
+                          </Label>
+                          <Select value={formData.vehiculeId} onValueChange={v => {
+                            const selectedVehicle = vehicles.find(veh => veh.id === v);
+                            const recap = recapData.find(r => r.id === v);
 
-                    <div className="mt-4 p-4 border border-dashed border-border rounded-xl bg-muted/5">
-                      <Label htmlFor="ticketImage" className="block mb-2 font-medium">Photo du Ticket (Preuve)</Label>
-                      <div className="flex items-center gap-4">
-                        <div className="relative flex-1">
+                            setFormData(prev => ({
+                              ...prev,
+                              vehiculeId: v,
+                              ancienSolde: recap?.nouveauSolde || 0,
+                              precedentKm: recap?.actuelKm || 0,
+                              prixUnitaire: (recap?.derniereConsommation as any)?.prixUnitaire || prev.prixUnitaire,
+                              produit: selectedVehicle?.carburant?.toUpperCase() || prev.produit
+                            }));
+                          }}>
+                            <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl">
+                              <SelectValue placeholder="Sélectionner la carte" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {vehicles.filter(v => !!v.num_nouvelle_carte_carburant).map((v: any) => (
+                                <SelectItem key={v.id} value={v.id}>{v.num_nouvelle_carte_carburant} ({v.immatriculation})</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <Users className="h-4 w-4 text-muted-foreground" />
+                            Demandeur
+                          </Label>
+                          <Select value={formData.demandeurId} onValueChange={v => setFormData({ ...formData, demandeurId: v })}>
+                            <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl">
+                              <SelectValue placeholder="Qui fait la demande ?" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {users.map((u: any) => (
+                                <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <MapPin className="h-4 w-4 text-muted-foreground" />
+                            Station Service
+                          </Label>
+                          <Select value={formData.station} onValueChange={v => setFormData({ ...formData, station: v })}>
+                            <SelectTrigger className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl">
+                              <SelectValue placeholder="Lieu du plein" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STATION_OPTIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {formData.station === "Autre" && (
+                          <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                            <Label className="text-sm font-bold flex items-center gap-2">
+                              <MapPin className="h-4 w-4 text-indigo-600" />
+                              Préciser la station service
+                            </Label>
+                            <Input
+                              value={otherStation}
+                              onChange={e => setOtherStation(e.target.value)}
+                              placeholder="Nom de la station..."
+                              className="h-12 bg-indigo-50/50 dark:bg-indigo-900/10 border-indigo-200/50 rounded-xl font-bold"
+                            />
+                          </div>
+                        )}
+
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            Date & Heure
+                          </Label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Input
+                              type="date"
+                              value={formData.date}
+                              onChange={e => setFormData({ ...formData, date: e.target.value })}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                            />
+                            <Input
+                              type="time"
+                              value={formData.heure}
+                              onChange={e => setFormData({ ...formData, heure: e.target.value })}
+                              className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-sm font-bold flex items-center gap-2">
+                            <ClipboardList className="h-4 w-4 text-muted-foreground" />
+                            N° Ticket
+                          </Label>
                           <Input
-                            id="ticketImage"
-                            type="file"
-                            accept="image/*"
-                            onChange={handleImageUpload}
-                            className="cursor-pointer file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90 h-12 pt-2"
+                            value={formData.numeroTicket}
+                            onChange={e => setFormData({ ...formData, numeroTicket: e.target.value })}
+                            placeholder="Ex: T-90882"
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
                           />
                         </div>
-                        {formData.ticketImage && (
-                          <div className="relative h-20 w-20 shrink-0 rounded-lg overflow-hidden border border-border shadow-md select-none group">
-                            <img
-                              src={formData.ticketImage}
-                              alt="Ticket"
-                              className="h-full w-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                              onClick={() => setPreviewImage(formData.ticketImage || null)}
+                      </div>
+                    </div>
+
+                    {/* Section 2: Kilométrage */}
+                    <div className="space-y-6">
+                      <div className="flex items-center gap-2 border-l-4 border-emerald-600 pl-4 py-1">
+                        <h3 className="text-lg font-black tracking-tight">2. Kilométrage</h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/10">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-black uppercase text-muted-foreground">Précédent (Km)</Label>
+                            <Input
+                              type="number"
+                              step="any"
+                              value={formData.precedentKm}
+                            onChange={e => setFormData({ ...formData, precedentKm: Number(e.target.value) })}
+                            className="h-12 bg-white dark:bg-zinc-800 border-none rounded-xl font-bold text-center"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-black uppercase text-emerald-600">Actuel (Km)</Label>
+                            <Input
+                              type="number"
+                              step="any"
+                              value={formData.actuelKm}
+                            onChange={e => setFormData({ ...formData, actuelKm: Number(e.target.value) })}
+                            className="h-12 bg-white dark:bg-zinc-800 border-2 border-emerald-500/20 rounded-xl font-black text-center text-lg"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-black uppercase text-muted-foreground">Parcouru (Km)</Label>
+                          <div className="h-12 flex items-center justify-center bg-emerald-100/50 dark:bg-zinc-800 rounded-xl font-black text-emerald-600">
+                            {formData.kmParcouru} km
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section 3: Gestion Financière */}
+                    <div className="space-y-6">
+                      <div className="flex items-center gap-2 border-l-4 border-amber-600 pl-4 py-1">
+                        <h3 className="text-lg font-black tracking-tight">3. Gestion Financière (Ar)</h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-8 p-8 rounded-[40px] bg-white dark:bg-zinc-900 border border-border/50 shadow-xl transition-all hover:shadow-2xl">
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Prix Unitaire (Ar/L) <span className="text-red-500">*</span></Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.prixUnitaire}
+                            onChange={e => setFormData({ ...formData, prixUnitaire: Number(e.target.value) })}
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Ancien Solde</Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.ancienSolde}
+                            onChange={e => setFormData({ ...formData, ancienSolde: Number(e.target.value) })}
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Solde Ticket</Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.soldeTicket}
+                            onChange={e => setFormData({ ...formData, soldeTicket: Number(e.target.value) })}
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-indigo-600">Montant Recharge</Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.montantRecharge}
+                            onChange={e => setFormData({ ...formData, montantRecharge: Number(e.target.value) })}
+                            className="h-12 bg-indigo-50 dark:bg-indigo-900/10 border-indigo-200/50 rounded-xl font-black text-indigo-600"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Ristourne</Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.montantRistourne}
+                            onChange={e => setFormData({ ...formData, montantRistourne: Number(e.target.value) })}
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Bonus Recharge</Label>
+                          <Input
+                            type="number"
+                            step="any"
+                            value={formData.bonus}
+                            onChange={e => setFormData({ ...formData, bonus: Number(e.target.value) })}
+                            className="h-12 bg-zinc-50 dark:bg-zinc-800 border-none rounded-xl font-bold"
+                          />
+                        </div>
+
+                        <div className="md:col-span-2 space-y-2 p-6 rounded-3xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 dark:shadow-none">
+                          <Label className="text-[10px] font-black uppercase opacity-80 tracking-[0.2em]">Montant Total Achat (Saisie Manuelle)</Label>
+                          <div className="relative">
+                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-white/50 font-black">Ar</div>
+                            <Input
+                              type="number"
+                              step="any"
+                              value={formData.totalAchete}
+                              onChange={e => setFormData({ ...formData, totalAchete: Number(e.target.value) })}
+                              className="h-14 pl-12 bg-white/10 border-white/20 rounded-2xl font-black text-white text-2xl placeholder:text-white/30 focus-visible:ring-white/50"
+                              placeholder="0"
                             />
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="icon"
-                              className="absolute top-1 right-1 h-6 w-6 rounded-full"
-                              onClick={() => setFormData({ ...formData, ticketImage: '' })}
-                            >
-                              <X className="h-3 w-3" />
-                            </Button>
+                          </div>
+                          <div className="flex justify-between items-center px-1">
+                            <span className="text-[10px] font-bold opacity-60">Cout au KM estimé</span>
+                            <span className="text-xs font-black">{formData.coutAuKm?.toFixed(3)} Ar/Km</span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-4">
+                          <Label className="text-[10px] font-black uppercase text-muted-foreground">Transactions & Écarts</Label>
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                              <Label className="text-[9px] font-bold text-rose-600">Trans. Annulée</Label>
+                              <Input
+                                type="number"
+                                step="any"
+                                value={formData.montantTransactionAnnuler}
+                                onChange={e => setFormData({ ...formData, montantTransactionAnnuler: Number(e.target.value) })}
+                                className="h-10 bg-rose-50 dark:bg-rose-900/10 border-rose-200/50 rounded-xl font-bold text-rose-600 text-xs text-center"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label className="text-[9px] font-bold text-muted-foreground">Différence Ticket</Label>
+                              <div className={cn(
+                                "h-10 flex items-center justify-center rounded-xl font-black text-xs text-center",
+                                (formData.differenceSolde || 0) === 0 ? "bg-zinc-100 dark:bg-zinc-800 text-muted-foreground" : "bg-orange-500/10 text-orange-600"
+                              )}>
+                                {formData.differenceSolde?.toLocaleString()} Ar
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section 4: Volumes et Indicateurs */}
+                    <div className="space-y-6">
+                      <div className="flex items-center gap-2 border-l-4 border-blue-600 pl-4 py-1">
+                        <h3 className="text-lg font-black tracking-tight">4. Volumes & Indicateurs</h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        {[
+                          { label: "Qte Achetée", value: formData.quantiteAchetee, unit: "L" },
+                          { label: "Qte Rechargée", value: formData.quantiteRechargee, unit: "L" },
+                          { label: "Qte Restante", value: formData.quantiteRestante, unit: "L", highlight: true },
+                        ].map((item, idx) => (
+                          <div key={idx} className={cn(
+                            "p-4 rounded-2xl border flex flex-col items-center justify-center transition-all",
+                            item.highlight ? "bg-blue-600 text-white border-none shadow-lg" : "bg-white dark:bg-zinc-900 border-border/50"
+                          )}>
+                            <p className={cn("text-[9px] font-black uppercase tracking-widest mb-1", !item.highlight && "text-muted-foreground")}>{item.label}</p>
+                            <p className="text-xl font-black">{item.value?.toFixed(2)} <span className="text-[10px] font-bold opacity-70">{item.unit}</span></p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="p-4 rounded-2xl bg-slate-100 dark:bg-zinc-800 border-none flex items-center justify-between px-6">
+                          <div className="space-y-0.5">
+                            <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Dist. possible QTE achetée</p>
+                            <p className="text-lg font-black text-indigo-600">{formData.distancePossible?.toFixed(0)} <span className="text-xs font-bold opacity-60">km</span></p>
+                          </div>
+                          <Gauge className="h-5 w-5 text-indigo-400 opacity-20" />
+                        </div>
+                        <div className="p-4 rounded-2xl bg-slate-100 dark:bg-zinc-800 border-none flex items-center justify-between px-6">
+                          <div className="space-y-0.5">
+                            <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Dist. possible QTE restante</p>
+                            <p className="text-lg font-black text-blue-600">{formData.distancePossibleRestant?.toFixed(0)} <span className="text-xs font-bold opacity-60">km</span></p>
+                          </div>
+                          <Gauge className="h-5 w-5 text-blue-400 opacity-20" />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="p-6 rounded-3xl bg-amber-500/10 border border-amber-500/20 space-y-4 shadow-sm">
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs font-black uppercase text-amber-600 tracking-[0.2em]">Consommation</p>
+                            <TrendingUp className="h-4 w-4 text-amber-500" />
+                          </div>
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-4xl font-black text-amber-600">{formData.consommation100?.toFixed(2)}</span>
+                            <span className="text-sm font-bold text-amber-600/70">L/100km</span>
+                          </div>
+                        </div>
+
+                        <div className="p-6 rounded-3xl bg-zinc-900 dark:bg-zinc-800 text-white space-y-4 shadow-xl">
+                          <p className="text-xs font-black uppercase text-white/50 tracking-[0.2em]">Nouveau Solde Estimé</p>
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-3xl font-black text-emerald-400">{formData.nouveauSolde?.toLocaleString()}</span>
+                            <span className="text-sm font-bold opacity-70">Ar</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Ticket Upload */}
+                    <div className="space-y-4 pt-10 border-t">
+                      <Label className="text-sm font-black uppercase tracking-widest text-muted-foreground">Justificatif Photo (Optionnel)</Label>
+                      <div
+                        className="border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-[40px] p-12 bg-white dark:bg-zinc-900/50 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all cursor-pointer flex flex-col items-center justify-center gap-4 text-center group"
+                        onClick={() => document.getElementById('ticket-upload-final')?.click()}
+                      >
+                        <div className="p-6 rounded-full bg-indigo-600/10 text-indigo-600 group-hover:scale-110 transition-transform shadow-sm">
+                          <Camera className="h-10 w-10" />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="font-black text-lg">Numériser le ticket</p>
+                          <p className="text-xs text-muted-foreground opacity-60">Format JPG, PNG supporté</p>
+                        </div>
+                        <Input type="file" id="ticket-upload-final" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                        {formData.ticketImage && (
+                          <div className="mt-6 relative h-48 w-64 rounded-3xl overflow-hidden border-4 border-white dark:border-zinc-800 shadow-2xl ring-1 ring-border">
+                            <img src={formData.ticketImage} className="h-full w-full object-cover" alt="Preview" />
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setFormData({ ...formData, ticketImage: '' }); }}
+                              className="absolute top-2 right-2 p-2 bg-rose-600 text-white rounded-full shadow-lg hover:bg-rose-700 transition-colors">
+                              <X className="h-4 w-4" />
+                            </button>
                           </div>
                         )}
                       </div>
                     </div>
-                  </div>
 
-                  {/* --- Section 2: Kilométrage --- */}
-                  <div id="section-km" className="space-y-4 pt-4 border-t border-border scroll-mt-10">
-                    <h3 className="text-sm font-bold border-l-4 border-blue-700 pl-2 text-blue-700 dark:text-blue-500">2. DONNÉES KILOMÉTRIQUES</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-muted/20 dark:bg-zinc-900/40 p-4 rounded-lg">
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Précédent KM</Label>
-                        <Input type="number" className="dark:bg-zinc-800/50" value={formData.precedentKm} onChange={e => setFormData({ ...formData, precedentKm: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Actuel KM</Label>
-                        <Input type="number" className="dark:bg-zinc-800/50" value={formData.actuelKm} onChange={e => setFormData({ ...formData, actuelKm: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-primary/70 font-medium dark:text-primary/60">KM parcouru (Calculé)</Label>
-                        <div className="bg-primary/5 dark:bg-primary/10 border border-primary/20 rounded-md h-10 flex items-center justify-center font-bold text-primary">
-                          {formData.kmParcouru || 0}
-                        </div>
-                      </div>
+                    {/* Form Actions */}
+                    <div className="flex justify-end gap-6 pt-10 pb-20">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setIsDialogOpen(false)}
+                        className="h-16 px-10 rounded-2xl font-bold tracking-tight hover:bg-zinc-200/50"
+                      >
+                        Annuler
+                      </Button>
+                      <Button
+                        type="submit"
+                        className="h-16 px-16 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-xl shadow-2xl shadow-indigo-200 dark:shadow-none transition-all active:scale-95 gap-3"
+                        disabled={saveMutation.isPending}
+                      >
+                        {saveMutation.isPending ? <Loader2 className="h-6 w-6 animate-spin" /> : <CheckCircle2 className="h-7 w-7" />}
+                        ENREGISTRER
+                      </Button>
                     </div>
-                  </div>
-
-                  {/* --- Section 3: Gestion Financière --- */}
-                  <div id="section-finance" className="space-y-4 pt-4 border-t border-border scroll-mt-10">
-                    <h3 className="text-sm font-bold border-l-4 border-blue-800 dark:text-blue-200 pl-2 text-blue-900">3. GESTION FINANCIÈRE ET COÛTS</h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="space-y-2">
-                        <Label className="text-blue-600 dark:text-blue-400 font-bold">Source d'energie P.U Ar/L</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.prixUnitaire} onChange={e => setFormData({ ...formData, prixUnitaire: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Ancien Solde</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.ancienSolde} onChange={e => setFormData({ ...formData, ancienSolde: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Montant à Recharger</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.montantRecharge} onChange={e => setFormData({ ...formData, montantRecharge: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Montant Ristourne</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.montantRistourne} onChange={e => setFormData({ ...formData, montantRistourne: Number(e.target.value) })} />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Bonus Recharge Carte</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.bonus} onChange={e => setFormData({ ...formData, bonus: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-green-700 dark:text-green-500 font-bold">Total Acheter (Montant total de l'achat)</Label>
-                        <Input type="number" step="any" className="border-green-300 dark:border-green-800 dark:bg-zinc-800/50" value={formData.totalAchete} onChange={e => setFormData({ ...formData, totalAchete: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Montant Transaction Annulée</Label>
-                        <Input type="number" step="any" className="dark:bg-zinc-800/50" value={formData.montantTransactionAnnuler} onChange={e => setFormData({ ...formData, montantTransactionAnnuler: Number(e.target.value) })} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Différence Solde (T-A)</Label>
-                        <Input value={formData.differenceSolde?.toFixed(2) || 0} readOnly className="bg-muted dark:bg-zinc-800/50 font-semibold" />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-6 bg-blue-500/5 p-4 rounded-lg border border-blue-500/10">
-                      <div className="flex flex-col items-center">
-                        <Label className="mb-2 text-xs text-muted-foreground">Nouveau Solde</Label>
-                        <span className="text-xl font-black text-blue-700 dark:text-blue-400">{formData.nouveauSolde?.toLocaleString()} Ar</span>
-                      </div>
-                      <div className="flex flex-col items-center">
-                        <Label className="mb-2 text-xs text-muted-foreground">Quantité Restante</Label>
-                        <span className="text-xl font-black text-blue-600 dark:text-blue-300">{formData.quantiteRestante?.toFixed(2)} L</span>
-                      </div>
-                      <div className="flex flex-col items-center">
-                        <Label className="mb-2 text-xs text-muted-foreground">Coût au KM</Label>
-                        <span className="text-xl font-black text-foreground/80">{formData.coutAuKm?.toFixed(3)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div id="section-performance" className="space-y-4 pt-4 border-t border-border scroll-mt-10">
-                    <h3 className="text-sm font-bold border-l-4 border-indigo-600 pl-2 text-indigo-600 dark:text-indigo-400">4. VOLUMES ET INDICATEURS</h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Quantité Rechargée (L)</Label>
-                        <div className="p-2 border rounded bg-muted/20 font-medium">{formData.quantiteRechargee}</div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Quantité Achetée (L)</Label>
-                        <div className="p-2 border rounded bg-muted/20 font-medium">{formData.quantiteAchetee}</div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Capacité de réservoir (L)</Label>
-                        <Input
-                          type="number"
-                          className="dark:bg-zinc-800/50 bg-muted cursor-not-allowed"
-                          value={formData.capaciteReservoir || 0}
-                          readOnly
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="dark:text-zinc-400">Statut Carburant</Label>
-                        <Input
-                          className="font-bold cursor-not-allowed bg-muted/30"
-                          style={{ color: (formData.quantiteAchetee || 0) > (formData.capaciteReservoir || 0) ? '#ef4444' : '#22c55e' }}
-                          value={(formData.quantiteAchetee || 0) > (formData.capaciteReservoir || 0) ? 'Dépassement' : 'Normal'}
-                          readOnly
-                        />
-                      </div>
-                      {(user?.role === 'admin' || user?.role === 'technician') && (
-                        <div className="space-y-2">
-                          <Label>Validation</Label>
-                          <Select value={formData.statut} onValueChange={(v: any) => setFormData({ ...formData, statut: v })}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="en_attente">En attente</SelectItem>
-                              <SelectItem value="valide">Valide</SelectItem>
-                              <SelectItem value="rejete">Rejeté</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="space-y-2 md:col-span-2">
-                        {/* Manual Alert field removed - now handled automatically by backend */}
-                      </div>
-                      <div className="bg-amber-500/10 border border-amber-500/20 p-2 rounded-lg flex flex-col items-center justify-center">
-                        <Label className="text-amber-600 dark:text-amber-400 text-[10px] uppercase font-bold text-center">Consommation L/100km</Label>
-                        <span className="text-2xl font-black text-amber-500">{formData.consommation100 || 0}</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4 bg-muted/20 p-3 rounded-lg border border-border">
-                      <div className="flex flex-col border-r border-border pr-2">
-                        <Label className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Dist. possible (achat)</Label>
-                        <span className="font-bold text-lg">{formData.distancePossible || 0} <span className="text-xs font-normal">km</span></span>
-                      </div>
-                      <div className="flex flex-col pl-2">
-                        <Label className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Dist. possible (restant)</Label>
-                        <span className="font-bold text-lg text-primary">{formData.distancePossibleRestant || 0} <span className="text-xs font-normal">km</span></span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* --- Section 5: Form Actions --- */}
-                  <div id="section-actions" className="flex flex-col sm:flex-row justify-end gap-3 pt-6 border-t border-border scroll-mt-10 sticky bottom-0 bg-background dark:bg-zinc-950 border-border/50 pb-2">
-                    <Button type="button" variant="ghost" size="lg" className="px-8 text-muted-foreground hover:text-foreground dark:hover:bg-zinc-900" onClick={() => setIsDialogOpen(false)}>Annuler</Button>
-                    <Button type="submit" size="lg" className="px-10 bg-blue-600 hover:bg-blue-700 shadow-lg text-white font-bold" disabled={saveMutation.isPending}>
-                      {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : editingEntry ? 'Appliquer les modifications' : 'Enregistrer la transaction'}
-                    </Button>
                   </div>
                 </form>
               </div>

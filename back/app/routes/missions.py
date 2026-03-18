@@ -15,6 +15,7 @@ def mission_to_dict(m: Mission) -> dict:
         "id": m.id,
         "reference": m.reference,
         "missionnaire": m.missionnaire,
+        "nombreMissionnaires": m.nombre_missionnaires,
         "vehiculeId": m.vehicule_id,
         "conducteurId": m.conducteur_id,
         "dateDebut": m.date_debut.isoformat(),
@@ -29,6 +30,7 @@ def mission_to_dict(m: Mission) -> dict:
         "state": m.state,
         "immatriculation": m.vehicle.immatriculation if m.vehicle else None, # Added as requested in "Informations de base"
         "createdById": m.created_by_id,
+        "createdByName": m.created_by.name if (m.created_by and m.created_by.name) else "Système",
         "missionnaireRetour": m.missionnaire_retour,
         "titre": m.titre,
         "priorite": m.priorite,
@@ -38,6 +40,8 @@ def mission_to_dict(m: Mission) -> dict:
         "trajet": m.trajet,
         "description": m.description,
         "createdAt": m.created_at.isoformat() if m.created_at else None,
+        "type_mission": m.type_mission,
+        "cr_requis": m.cr_requis,
     }
 
 
@@ -59,32 +63,48 @@ def list_missions():
 def create_mission():
     try:
         data = request.get_json()
+        print(f"DEBUG: Mission payload received: {data}")
         if not data:
             return jsonify({"error": "Aucune donnée fournie"}), 400
 
-        required_fields = [
-            "vehiculeId",
-            "conducteurId",
-            "dateDebut",
-            "lieuDepart",
-            "lieuDestination",
-        ]
+        # Minimal required fields for draft creation
+        required_fields = ["dateDebut"] 
         
-        missing = [f for f in required_fields if f not in data]
+        # Admin or Technician must still provide basic info if they want a complete mission
+        # but for Collaborator/Driver/Direction, we allow them to submit only with date
+        if hasattr(g, 'user') and g.user.role in ['admin', 'technician']:
+             # Optional: keep it strict for admins if you want
+             pass
+        
+        missing = [f for f in required_fields if not data.get(f)]
         if missing:
-            return jsonify({"error": f"Champs manquants: {', '.join(missing)}"}), 400
+            with open("error_debug.log", "a") as f:
+                f.write(f"MISSING/EMPTY FIELDS: {missing} | PAYLOAD: {data}\n")
+            return jsonify({"error": f"Champs manquants ou vides: {', '.join(missing)}"}), 400
 
         # Validation Zone/Numero OM
         if data.get("zone") == "periferie" and not data.get("numeroOm"):
+             with open("error_debug.log", "a") as f:
+                 f.write(f"OM MISSING FOR PERIFERIE | PAYLOAD: {data}\n")
              return jsonify({"error": "Le numéro d'OM est obligatoire pour une mission en périphérie"}), 400
 
-        # Vérifier que le véhicule existe
-        if not Vehicle.query.get(data["vehiculeId"]):
-            return jsonify({"error": f"Véhicule {data['vehiculeId']} non trouvé"}), 400
+        v_id = data.get("vehiculeId")
+        if v_id == "": v_id = None
+        
+        c_id = data.get("conducteurId")
+        if c_id == "": c_id = None
+
+        # Vérifier que le véhicule existe (si fourni)
+        if v_id and not Vehicle.query.get(v_id):
+            with open("error_debug.log", "a") as f:
+                f.write(f"VEHICLE NOT FOUND: {v_id} | PAYLOAD: {data}\n")
+            return jsonify({"error": f"Véhicule {v_id} non trouvé"}), 400
             
-        # Vérifier que le conducteur existe
-        if not Driver.query.get(data["conducteurId"]):
-            return jsonify({"error": f"Conducteur {data['conducteurId']} non trouvé"}), 400
+        # Vérifier que le conducteur existe (si fourni)
+        if c_id and not Driver.query.get(c_id):
+            with open("error_debug.log", "a") as f:
+                f.write(f"DRIVER NOT FOUND: {c_id} | PAYLOAD: {data}\n")
+            return jsonify({"error": f"Conducteur {c_id} non trouvé"}), 400
 
         # Helper date parsing
         def parse_date(d_str):
@@ -111,15 +131,16 @@ def create_mission():
         m = Mission(
             id=mission_id,
             reference=reference,
-            missionnaire=data.get("missionnaire"),
-            vehicule_id=data["vehiculeId"],
-            conducteur_id=data["conducteurId"],
+            missionnaire=data.get("missionnaire") or (g.user.name if hasattr(g, 'user') else None),
+            nombre_missionnaires=int(data.get("nombreMissionnaires") or 1),
+            vehicule_id=v_id,
+            conducteur_id=c_id,
             date_debut=parse_date(data["dateDebut"]),
             date_fin=parse_date(data.get("dateFin")),
             heure_depart=float(data.get("heureDepart") or 0) if data.get("heureDepart") else None,
             heure_retour=float(data.get("heureRetour") or 0) if data.get("heureRetour") else None,
-            lieu_depart=data["lieuDepart"],
-            lieu_destination=data["lieuDestination"],
+            lieu_depart=data.get("lieuDepart", "CAMPUS") or "CAMPUS",
+            lieu_destination=data.get("lieuDestination") or None,
             kilometrage_depart=km_depart,
             kilometrage_retour=km_retour,
             kilometre_parcouru=km_parcouru,
@@ -132,6 +153,8 @@ def create_mission():
             distance_prevue=float(data.get("distancePrevue") or 0) if data.get("distancePrevue") else None,
             trajet=data.get("trajet"),
             description=data.get("description"),
+            type_mission=data.get("type_mission", "standard"),
+            cr_requis=data.get("cr_requis", True) if data.get("type_mission") != "achat" else False
         )
         
         db.session.add(m)
@@ -204,8 +227,9 @@ def create_mission():
 
         # Alerting
         try:
-            vehicle = Vehicle.query.get(data["vehiculeId"])
-            send_mission_creation_alert(m, vehicle)
+            if v_id:
+                vehicle = Vehicle.query.get(v_id)
+                send_mission_creation_alert(m, vehicle)
         except Exception as e:
             print(f"Error triggering alert: { e}")
 
@@ -259,6 +283,7 @@ def update_mission(mission_id: str):
         "kilometrageDepart": "kilometrage_depart",
         "kilometrageRetour": "kilometrage_retour",
         "missionnaireRetour": "missionnaire_retour",
+        "nombreMissionnaires": "nombre_missionnaires",
         "titre": "titre",
         "priorite": "priorite",
         "numeroOm": "numero_om",

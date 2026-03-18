@@ -67,32 +67,49 @@ class Vehicle(db.Model):
     observations = db.Column(db.Text)
 
     # Nouveaux champs pour alertes périodiques
+    vidange_interval_km = db.Column(db.Integer, default=5000)
+    last_vidange_km = db.Column(db.Integer, default=0)
+    vidange_alert_sent = db.Column(db.Boolean, default=False)
+
+    filtre_interval_km = db.Column(db.Integer, default=5000)
+    last_filtre_km = db.Column(db.Integer, default=0)
+    filtre_alert_sent = db.Column(db.Boolean, default=False)
+
     filtre_air_interval_km = db.Column(db.Integer, default=10000)
     last_filtre_air_km = db.Column(db.Integer, default=0)
+    filtre_air_alert_sent = db.Column(db.Boolean, default=False)
     
     filtre_carburant_interval_km = db.Column(db.Integer, default=10000)
     last_filtre_carburant_km = db.Column(db.Integer, default=0)
+    filtre_carburant_alert_sent = db.Column(db.Boolean, default=False)
     
     filtre_habitacle_interval_km = db.Column(db.Integer, default=10000)
     last_filtre_habitacle_km = db.Column(db.Integer, default=0)
+    filtre_habitacle_alert_sent = db.Column(db.Boolean, default=False)
     
     freins_interval_km = db.Column(db.Integer, default=20000)
     last_freins_km = db.Column(db.Integer, default=0)
+    freins_alert_sent = db.Column(db.Boolean, default=False)
     
     amortisseur_interval_km = db.Column(db.Integer, default=50000)
     last_amortisseur_km = db.Column(db.Integer, default=0)
+    amortisseur_alert_sent = db.Column(db.Boolean, default=False)
     
     pneus_interval_km = db.Column(db.Integer, default=30000)
     last_pneus_km = db.Column(db.Integer, default=0)
+    pneus_alert_sent = db.Column(db.Boolean, default=False)
     
     distribution_interval_km = db.Column(db.Integer, default=80000)
     last_distribution_km = db.Column(db.Integer, default=0)
+    distribution_alert_sent = db.Column(db.Boolean, default=False)
     
     liquide_refroidissement_interval_km = db.Column(db.Integer, default=40000)
     last_liquide_refroidissement_km = db.Column(db.Integer, default=0)
+    liquide_refroidissement_alert_sent = db.Column(db.Boolean, default=False)
     
     pont_interval_km = db.Column(db.Integer, default=60000)
     last_pont_km = db.Column(db.Integer, default=0)
+    pont_alert_sent = db.Column(db.Boolean, default=False)
 
     # Carte carburant
     num_ancienne_carte_carburant = db.Column(db.String(100))
@@ -141,11 +158,11 @@ class FuelEntry(db.Model):
     __tablename__ = "fuel_entries"
 
     id = db.Column(db.String, primary_key=True)
-    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False)
-    demandeur_id = db.Column(db.String, db.ForeignKey("users.id"), nullable=False)
+    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False, index=True)
+    demandeur_id = db.Column(db.String, db.ForeignKey("users.id"), nullable=True)
     
     # Basic fields
-    date = db.Column(db.Date, nullable=False)
+    date = db.Column(db.Date, nullable=False, index=True)
     heure = db.Column(db.String(5))
     station = db.Column(db.String(255))
     produit = db.Column(db.String(50))
@@ -197,6 +214,7 @@ class FuelEntry(db.Model):
     cout = db.Column(db.Float) # Can act as alias for total_achete
     
     statut = db.Column(db.String(50), default='en_attente')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     vehicle = db.relationship("Vehicle", back_populates="fuel_entries")
     demandeur = db.relationship("User", back_populates="fuel_entries")
@@ -206,7 +224,7 @@ class Maintenance(db.Model):
     __tablename__ = "maintenances"
 
     id = db.Column(db.String, primary_key=True)
-    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False)
+    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False, index=True)
     type = db.Column(db.String(50), nullable=False)
     description = db.Column(db.Text, nullable=False)
     date_demande = db.Column(db.Date, nullable=False)
@@ -215,7 +233,7 @@ class Maintenance(db.Model):
     cout = db.Column(db.Float)
     prestataire = db.Column(db.String(255))
     statut = db.Column(db.String(50), nullable=False)
-    demandeur_id = db.Column(db.String, db.ForeignKey("users.id"), nullable=False)
+    demandeur_id = db.Column(db.String, db.ForeignKey("users.id"), nullable=True)
     image_facture = db.Column(db.Text)  # Image de la facture en base64
 
     # Nouveaux champs pour le design
@@ -242,12 +260,13 @@ class Mission(db.Model):
     id = db.Column(db.String, primary_key=True)
     reference = db.Column(db.String(50), unique=True, nullable=False)
     missionnaire = db.Column(db.String(255))  # Noms séparés par des virgules
+    nombre_missionnaires = db.Column(db.Integer, default=1)
     missionnaire_retour = db.Column(db.String(255)) # Noms séparés par des virgules (Optionnel)
     state = db.Column(db.String(50), nullable=False, default='nouveau')  # nouveau, planifiée, en cours, terminée, annulée, archive
     
     # Véhicule et conducteur
-    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False)
-    conducteur_id = db.Column(db.String, db.ForeignKey("drivers.id"), nullable=False)
+    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=True)
+    conducteur_id = db.Column(db.String, db.ForeignKey("drivers.id"), nullable=True)
     
     # Période
     date_debut = db.Column(db.Date, nullable=False)  # Changed from DateTime to Date as per standardizing or keep DateTime? User said "Date de debut". Usually Date. But "Heure depart" is separate. So Date is better.
@@ -256,8 +275,8 @@ class Mission(db.Model):
     heure_retour = db.Column(db.Float)  # Format décimal
     
     # Itinéraire
-    lieu_depart = db.Column(db.String(255), nullable=False, default='CAMPUS')
-    lieu_destination = db.Column(db.String(255), nullable=False)
+    lieu_depart = db.Column(db.String(255), nullable=True, default='CAMPUS')
+    lieu_destination = db.Column(db.String(255), nullable=True)
     
     # Nouveaux champs
     titre = db.Column(db.String(255))
@@ -265,6 +284,8 @@ class Mission(db.Model):
     zone = db.Column(db.String(50), default='ville')
     priorite = db.Column(db.String(50), default='Moyenne')
     distance_prevue = db.Column(db.Float)
+    type_mission = db.Column(db.String(50), default='standard')
+    cr_requis = db.Column(db.Boolean, default=True)
 
     # Kilométrage
     kilometrage_depart = db.Column(db.Integer)
@@ -277,17 +298,20 @@ class Mission(db.Model):
 
     vehicle = db.relationship("Vehicle", back_populates="missions")
     driver = db.relationship("Driver", back_populates="missions")
+    created_by = db.relationship("User")
 
 
 class Planning(db.Model):
     __tablename__ = "planning"
 
     id = db.Column(db.String, primary_key=True)
-    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=False)
+    vehicule_id = db.Column(db.String, db.ForeignKey("vehicles.id"), nullable=True)
     conducteur_id = db.Column(db.String, db.ForeignKey("drivers.id"))
     date_debut = db.Column(db.DateTime, nullable=False)
     date_fin = db.Column(db.DateTime, nullable=False)
     type = db.Column(db.String(50), nullable=False)
+    missionnaire = db.Column(db.String(255))
+    nombre_missionnaires = db.Column(db.Integer, default=1)
     description = db.Column(db.Text, nullable=False)
     status = db.Column(db.String(50), nullable=False, default='en_attente')
     created_by_id = db.Column(db.String, db.ForeignKey("users.id"))
@@ -295,6 +319,10 @@ class Planning(db.Model):
     numero_om = db.Column(db.String(100))
     zone = db.Column(db.String(50), default='ville')
     mission_id = db.Column(db.String, db.ForeignKey("missions.id"))
+    type_mission = db.Column(db.String(50), default='standard')
+    is_recurrent = db.Column(db.Boolean, default=False)
+    recurrence_jours = db.Column(db.String(50)) # e.g. "1,4" for Tuesday and Friday
+    recurrence_fin = db.Column(db.Date)
 
     vehicle = db.relationship("Vehicle", back_populates="planning_items")
     driver = db.relationship("Driver")

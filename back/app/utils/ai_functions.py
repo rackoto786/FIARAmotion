@@ -8,6 +8,7 @@ from typing import List, Dict, Any, Optional
 from ..models import Vehicle, Maintenance, Mission, Planning, Compliance, FuelEntry, Driver
 from .. import db
 from sqlalchemy import and_, or_, func
+import os
 
 
 def get_available_vehicles(target_date: str = None) -> Dict[str, Any]:
@@ -168,7 +169,7 @@ def get_vehicle_info(immatriculation: str) -> Dict[str, Any]:
         and_(
             Mission.vehicule_id == vehicle.id,
             Mission.state == 'planifiee',
-            Mission.date_debut > (current_mission.date_end if current_mission and current_mission.date_end else datetime.now().date())
+            Mission.date_debut > (current_mission.date_fin if current_mission and current_mission.date_fin else date.today())
         )
     ).order_by(Mission.date_debut.asc()).first()
 
@@ -180,6 +181,31 @@ def get_vehicle_info(immatriculation: str) -> Dict[str, Any]:
         )
     ).order_by(Maintenance.date_demande.asc()).first()
     
+    # Maintenance health calculation
+    health_score = 100
+    maintenance_reasons = []
+    
+    # Check intervals
+    intervals = [
+        ('vidange', vehicle.vidange_interval_km, vehicle.last_vidange_km),
+        ('filtre', vehicle.filtre_interval_km, vehicle.last_filtre_km),
+        ('filtre_air', vehicle.filtre_air_interval_km, vehicle.last_filtre_air_km),
+        ('freins', vehicle.freins_interval_km, vehicle.last_freins_km),
+        ('pneus', vehicle.pneus_interval_km, vehicle.last_pneus_km),
+    ]
+    
+    for name, interval, last_km in intervals:
+        if interval and last_km:
+            elapsed = vehicle.kilometrage_actuel - last_km
+            if elapsed > interval:
+                health_score -= 20
+                maintenance_reasons.append(f"{name} en retard ({elapsed}km parcourus)")
+            elif elapsed > interval * 0.8:
+                health_score -= 5
+                maintenance_reasons.append(f"{name} à prévoir bientôt")
+                
+    health_status = "Excellent" if health_score >= 90 else "Bon" if health_score >= 70 else "Moyen" if health_score >= 50 else "Critique"
+
     return {
         "immatriculation": vehicle.immatriculation,
         "marque": vehicle.marque,
@@ -191,6 +217,11 @@ def get_vehicle_info(immatriculation: str) -> Dict[str, Any]:
         "carburant": vehicle.carburant,
         "derniere_consommation": latest_fuel.consommation_100 if latest_fuel else None,
         "nombre_maintenances": maintenance_count,
+        "etat_sante": {
+            "score": max(0, health_score),
+            "statut": health_status,
+            "observations": maintenance_reasons
+        },
         "mission_en_cours": {
             "reference": current_mission.reference,
             "destination": current_mission.lieu_destination,
@@ -423,6 +454,163 @@ def get_driver_info(name_query: str) -> Dict[str, Any]:
         } if current_mission else None
     }
 
+
+def get_fleet_summary() -> Dict[str, Any]:
+    """
+    Get a high-level summary of the entire fleet status.
+    """
+    try:
+        # Debug trace
+        with open('/tmp/ai_tools_debug.log', 'a') as f:
+            f.write(f"{datetime.now()}: Calling get_fleet_summary\n")
+            
+        total_vehicles = Vehicle.query.count()
+        # Only count missions that are TRULY active right now
+        active_missions = Mission.query.filter(Mission.state == 'en_cours').count()
+        pending_maintenance = Maintenance.query.filter(Maintenance.statut == 'en_attente').count()
+        compliance_alerts = Compliance.query.filter(
+            and_(
+                Compliance.date_expiration >= date.today(),
+                Compliance.date_expiration <= date.today() + timedelta(days=30)
+            )
+        ).count()
+        
+        # Real utilization is based on current missions vs total vehicles
+        utilization = (active_missions / total_vehicles * 100) if total_vehicles > 0 else 0
+        # Cap at 100% for display unless there's double assignment (which is a bug but possible)
+        util_display = min(100, round(utilization, 1))
+        
+        return {
+            "total_vehicles": total_vehicles,
+            "active_missions": active_missions,
+            "utilization_rate": f"{util_display}%",
+            "pending_maintenance_requests": pending_maintenance,
+            "upcoming_compliance_expirations": compliance_alerts,
+            "fleet_health_overview": "Bonne" if pending_maintenance < (total_vehicles * 0.2) else "Attention requise"
+        }
+    except Exception as e:
+        with open('/tmp/ai_tools_debug.log', 'a') as f:
+            f.write(f"{datetime.now()}: Error in get_fleet_summary: {str(e)}\n")
+        return {"error": str(e)}
+
+
+def get_all_vehicles() -> Dict[str, Any]:
+    """
+    Get the list of all vehicles with their status and health.
+    """
+    try:
+        vehicles = Vehicle.query.all()
+        return {
+            "count": len(vehicles),
+            "vehicles": [
+                {
+                    "immatriculation": v.immatriculation,
+                    "marque": v.marque,
+                    "modele": v.modele,
+                    "etat_sante": v.etat_sante,
+                    "statut": v.statut_actuel
+                } for v in vehicles
+            ]
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def read_file(file_path: str) -> Dict[str, Any]:
+    """
+    Read the content of a file within the project for analysis.
+    Only allows reading files in the project directory.
+    """
+    # Security: restrict to project directory
+    project_root = '/home/cerespromes/Bureau/Parc_auto'
+    abs_path = os.path.abspath(os.path.join(project_root, file_path.lstrip('/')))
+    
+    if not abs_path.startswith(project_root):
+        return {"error": "Accès refusé. Vous ne pouvez lire que les fichiers du projet."}
+    
+    if not os.path.exists(abs_path):
+        return {"error": f"Fichier non trouvé: {file_path}"}
+    
+    if os.path.isdir(abs_path):
+        return {"error": "Le chemin spécifié est un dossier, pas un fichier."}
+    
+    try:
+        with open(abs_path, 'r', encoding='utf-8') as f:
+            content = f.read()
+            # Return limited content if very large
+            if len(content) > 10000:
+                content = content[:10000] + "\n... (Tronqué car trop long)"
+            return {
+                "file": file_path,
+                "content": content
+            }
+    except Exception as e:
+        return {"error": f"Erreur lors de la lecture du fichier: {str(e)}"}
+
+
+def list_files(directory: str = ".") -> Dict[str, Any]:
+    """
+    List files and directories in a specific project directory.
+    """
+    project_root = '/home/cerespromes/Bureau/Parc_auto'
+    abs_path = os.path.abspath(os.path.join(project_root, directory.lstrip('/')))
+    
+    if not abs_path.startswith(project_root) or not os.path.exists(abs_path):
+        return {"error": "Dossier invalide ou accès refusé."}
+    
+    try:
+        items = os.listdir(abs_path)
+        files = []
+        dirs = []
+        for item in items:
+            if item.startswith('.') or item == '__pycache__' or item == 'node_modules':
+                continue
+            if os.path.isdir(os.path.join(abs_path, item)):
+                dirs.append(item)
+            else:
+                files.append(item)
+        
+        return {
+            "directory": directory,
+            "subdirectories": sorted(dirs),
+            "files": sorted(files)
+        }
+    except Exception as e:
+        return {"error": f"Erreur lors du listage: {str(e)}"}
+
+
+def search_code(query: str, path: str = ".") -> Dict[str, Any]:
+    """
+    Search for a string pattern in the codebase using grep.
+    Useful for finding where a variable or function is used.
+    """
+    import subprocess
+    project_root = '/home/cerespromes/Bureau/Parc_auto'
+    abs_path = os.path.abspath(os.path.join(project_root, path.lstrip('/')))
+    
+    if not abs_path.startswith(project_root):
+        return {"error": "Accès refusé."}
+    
+    try:
+        # Simple grep command
+        cmd = ["grep", "-rnI", "--max-count=20", query, abs_path]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        
+        if result.returncode == 1: # Not found
+            return {"message": f"Aucun résultat trouvé pour '{query}'."}
+        
+        output = result.stdout
+        if len(output) > 10000:
+            output = output[:10000] + "\n... (Tronqué)"
+            
+        return {
+            "query": query,
+            "results": output
+        }
+    except Exception as e:
+        return {"error": f"Erreur lors de la recherche: {str(e)}"}
+
+
 # Function registry for AI to call
 AVAILABLE_FUNCTIONS = {
     "get_available_vehicles": get_available_vehicles,
@@ -434,6 +622,11 @@ AVAILABLE_FUNCTIONS = {
     "get_compliance_alerts": get_compliance_alerts,
     "get_fuel_stats": get_fuel_stats,
     "get_driver_info": get_driver_info,
+    "get_fleet_summary": get_fleet_summary,
+    "read_file": read_file,
+    "list_files": list_files,
+    "search_code": search_code,
+    "get_all_vehicles": get_all_vehicles,
 }
 
 
@@ -547,6 +740,67 @@ FUNCTION_DECLARATIONS = [
                 }
             },
             "required": ["name_query"]
+        }
+    },
+    {
+        "name": "get_fleet_summary",
+        "description": "Obtenir un résumé global de l'état du parc (nombre total, missions actives, taux d'utilisation, alertes).",
+        "parameters": {
+            "type": "object",
+            "properties": {}
+        }
+    },
+    {
+        "name": "read_file",
+        "description": "Lire le contenu d'un fichier source du projet pour effectuer une analyse approfondie (code, config, etc.).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Chemin relatif du fichier à partir de la racine du projet (ex: 'back/app/models.py')"
+                }
+            },
+            "required": ["file_path"]
+        }
+    },
+    {
+        "name": "list_files",
+        "description": "Lister les fichiers et dossiers dans un répertoire spécifique du projet pour naviguer dans l'architecture.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "directory": {
+                    "type": "string",
+                    "description": "Chemin relatif du dossier (ex: 'back/app')"
+                }
+            }
+        }
+    },
+    {
+        "name": "search_code",
+        "description": "Rechercher une chaîne de caractères ou un motif dans le code source du projet (grep).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Le texte ou motif à rechercher"
+                },
+                "path": {
+                    "type": "string",
+                    "description": "Chemin relatif où chercher (par défaut la racine)"
+                }
+            },
+            "required": ["query"]
+        }
+    },
+    {
+        "name": "get_all_vehicles",
+        "description": "Obtenir la liste exhaustive de tous les véhicules du parc avec leur état de santé et statut actuel.",
+        "parameters": {
+            "type": "object",
+            "properties": {}
         }
     }
 ]

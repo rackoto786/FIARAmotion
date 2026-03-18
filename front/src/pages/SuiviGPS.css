@@ -1,0 +1,22 @@
+.leaflet-container {
+  background: #f8fafc;
+  font-family: inherit;
+}
+.dark .leaflet-container {
+  background: #0f172a;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  border: 1px solid rgba(255,255,255,0.1);
+}
+.leaflet-popup-tip {
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1);
+}
+.custom-vehicle-marker {
+  transition: transform 0.3s ease;
+}
+.custom-vehicle-marker:hover {
+  transform: scale(1.1) rotate(5deg) !important;
+  z-index: 1000 !important;
+}

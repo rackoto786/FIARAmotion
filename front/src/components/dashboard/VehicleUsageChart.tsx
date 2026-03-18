@@ -8,6 +8,9 @@ interface VehicleUsageChartProps {
 }
 
 export const VehicleUsageChart: React.FC<VehicleUsageChartProps> = ({ data = [] }) => {
+  // Dynamic height: 40px per vehicle, minimum 300px
+  const chartHeight = Math.max(300, data.length * 48);
+
   return (
     <div className="animate-slide-up" style={{ animationDelay: '0.35s' }}>
       {data.length === 0 ? (
@@ -15,7 +18,7 @@ export const VehicleUsageChart: React.FC<VehicleUsageChartProps> = ({ data = [] 
           Récupération des données...
         </div>
       ) : (
-        <div className="h-[300px]">
+        <div style={{ height: `${chartHeight}px`, overflowY: 'auto' }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} layout="vertical" margin={{ left: -20, right: 20 }}>
               <defs>

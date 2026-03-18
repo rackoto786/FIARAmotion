@@ -98,7 +98,7 @@ export const GlobalSummaryTable: React.FC = () => {
                 </Button>
             </CardHeader>
             <CardContent>
-                <ScrollArea className="w-full whitespace-nowrap rounded-md border max-h-[700px]">
+                <ScrollArea className="w-full whitespace-nowrap rounded-md border">
                     <Table>
                         <TableHeader className="bg-muted/50 sticky top-0 z-10">
                             <TableRow>

@@ -246,7 +246,7 @@ const Maintenance: React.FC = () => {
       });
       queryClient.invalidateQueries({ queryKey: ['maintenances'] });
       toast({
-        title: "Succès",
+        title: "✔ Opération réussie",
         description: "Rapport enregistré et entretien archivé avec succès",
         className: "bg-green-500 text-white"
       });
@@ -306,7 +306,7 @@ const Maintenance: React.FC = () => {
       setIsEditOpen(false);
       resetForm();
       toast({
-        title: "Succès",
+        title: "✔ Opération réussie",
         description: "La demande a été enregistrée avec succès.",
         className: "bg-green-500 text-white"
       });
@@ -582,8 +582,8 @@ const Maintenance: React.FC = () => {
                         queryClient.invalidateQueries({ queryKey: ['vehicle-maintenance-recap'] });
                         queryClient.invalidateQueries({ queryKey: ['vehicles'] });
                         toast({
-                          title: "Succès",
-                          description: "La maintenance a été supprimée.",
+                          title: "✔ Opération réussie",
+                          description: "La maintenance a été supprimée avec succès.",
                           className: "bg-green-500 text-white"
                         });
                       } catch (error: any) {
@@ -1096,6 +1096,7 @@ const Maintenance: React.FC = () => {
               <DataTable
                 data={filteredMaintenances}
                 columns={columns}
+                pageSize={10}
                 searchPlaceholder="Rechercher une maintenance..."
                 searchKeys={['description', 'prestataire', 'technicien']}
                 extraFilters={

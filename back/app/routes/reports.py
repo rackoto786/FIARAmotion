@@ -192,11 +192,11 @@ def get_reports_stats():
         func.sum(Mission.kilometre_parcouru).label('total_km')
     ).group_by(Mission.vehicule_id).all()
     
-    # Group fuel stats (for consumption)
+    # Group fuel stats (for consumption) - filter out impossible values (> 50L/100)
     fuel_perf = db.session.query(
         FuelEntry.vehicule_id,
         func.avg(FuelEntry.consommation_100).label('avg_cons')
-    ).group_by(FuelEntry.vehicule_id).all()
+    ).filter(FuelEntry.consommation_100 > 0, FuelEntry.consommation_100 <= 50).group_by(FuelEntry.vehicule_id).all()
     
     mission_map = {vid: (count, km) for vid, count, km in mission_stats}
     fuel_perf_map = {vid: float(cons or 0) for vid, cons in fuel_perf}
@@ -205,11 +205,21 @@ def get_reports_stats():
     vehicle_usage = []
     for v in vehicles:
         m_count, m_km = mission_map.get(v.id, (0, 0))
+        
+        # Compute age in years from date_mise_circulation
+        age_years = 0
+        if v.date_mise_circulation:
+            delta = today - v.date_mise_circulation
+            age_years = round(delta.days / 365.25, 1)
+        
         vehicle_usage.append({
             "vehicule": v.immatriculation,
+            "type_vehicule": v.type_vehicule or '',
             "missions": m_count,
             "km": m_km or 0,
-            "consumption": round(fuel_perf_map.get(v.id, 0), 1)
+            "consumption": round(fuel_perf_map.get(v.id, 0), 1),
+            "age_years": age_years,
+            "date_mise_circulation": v.date_mise_circulation.isoformat() if v.date_mise_circulation else None,
         })
 
     return jsonify({

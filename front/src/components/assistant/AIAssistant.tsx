@@ -26,7 +26,7 @@ export const AIAssistant: React.FC = () => {
         // Add welcome message
         setMessages([{
             role: 'assistant',
-            content: "Bonjour ! Je suis votre assistant IA pour FIARAmotion. Comment puis-je vous aider aujourd'hui ?",
+            content: "Bonjour ! Je suis FIARA-GPT, votre expert en gestion de flotte. Comment puis-je vous aider à optimiser votre parc aujourd'hui ?",
             timestamp: new Date().toISOString()
         }]);
 

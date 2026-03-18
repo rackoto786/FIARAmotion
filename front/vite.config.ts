@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
     port: 7001, // Nouveau Port statique (7000 étant occupé)
     proxy: {
       '/api': {
-        target: 'http://192.168.1.198:9000',
+        target: 'http://192.168.1.198:9002',
         changeOrigin: true,
         secure: false
       }

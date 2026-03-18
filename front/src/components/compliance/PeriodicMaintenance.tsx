@@ -19,6 +19,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 interface PeriodicMaintenanceProps {
     vehicles: Vehicle[];
     onRefresh: () => void;
+    userRole?: string;
 }
 
 const MAINTENANCE_ITEMS = [
@@ -35,7 +36,7 @@ const MAINTENANCE_ITEMS = [
     { key: 'pont', label: 'Pont', icon: Car, color: 'text-zinc-500', bg: 'bg-zinc-500/10' },
 ] as const;
 
-export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicles, onRefresh }) => {
+export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicles, onRefresh, userRole }) => {
     const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
     const [searchTerm, setSearchTerm] = useState('');
     const [isSaving, setIsSaving] = useState(false);
@@ -150,10 +151,12 @@ export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicl
                                 Kilométrage actuel: <span className="font-mono text-primary font-bold text-lg">{selectedVehicle.kilometrage_actuel.toLocaleString()} km</span>
                             </CardDescription>
                         </div>
-                        <Button onClick={handleSave} disabled={isSaving} className="shadow-glow gap-2 bg-primary hover:bg-primary/90">
-                            {isSaving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                            Enregistrer les changements
-                        </Button>
+                        {userRole !== 'direction' && (
+                            <Button onClick={handleSave} disabled={isSaving} className="shadow-glow gap-2 bg-primary hover:bg-primary/90">
+                                {isSaving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                                Enregistrer les changements
+                            </Button>
+                        )}
                     </CardHeader>
                 </Card>
 
@@ -219,6 +222,7 @@ export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicl
                                                     className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
                                                     value={interval || ''}
                                                     onChange={(e) => handleChange(`${item.key}_interval_km`, e.target.value)}
+                                                    disabled={userRole === 'direction'}
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
@@ -228,6 +232,7 @@ export const PeriodicMaintenance: React.FC<PeriodicMaintenanceProps> = ({ vehicl
                                                     className="h-9 px-3 bg-muted/30 border-primary/10 focus:border-primary/30 font-mono text-sm"
                                                     value={lastKm || ''}
                                                     onChange={(e) => handleChange(`last_${item.key}_km`, e.target.value)}
+                                                    disabled={userRole === 'direction'}
                                                 />
                                             </div>
                                             <div className="col-span-2 pt-2 border-t border-dashed border-primary/10 mt-2">

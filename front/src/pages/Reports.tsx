@@ -25,6 +25,8 @@ import {
   ResponsiveContainer,
   LineChart,
   Line,
+  Legend,
+  LabelList,
 } from 'recharts';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
@@ -38,7 +40,7 @@ import { StatsCard } from '@/components/dashboard/StatsCard';
 
 const Reports: React.FC = () => {
   const { data: reportsStats, isLoading } = useQuery({
-    queryKey: ['reports-stats'],
+    queryKey: ['reports-stats-v2'],
     queryFn: async () => (await apiClient.get<any>('/reports/stats')).data
   });
 
@@ -100,8 +102,8 @@ const Reports: React.FC = () => {
       doc.save(`rapport_recapitulatif_${new Date().toISOString().split('T')[0]}.pdf`);
 
       toast({
-        title: "Succès",
-        description: "Le rapport PDF a été généré.",
+        title: "✔ Rapport généré",
+        description: "Le rapport PDF a été généré avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"
       });
@@ -219,8 +221,9 @@ const Reports: React.FC = () => {
                     }}
                     formatter={(value: number) => [`${value.toLocaleString()} Ar`]}
                   />
-                  <Area type="monotone" dataKey="cout" name="Carburant" stroke="hsl(var(--primary))" fill="url(#colorCout)" />
-                  <Area type="monotone" dataKey="maintenance" name="Maintenance" stroke="hsl(var(--warning))" fill="url(#colorMaintenance)" />
+                  <Legend verticalAlign="top" height={36} />
+                  <Area type="monotone" dataKey="cout" name="Carburant" stroke="hsl(var(--primary))" fill="url(#colorCout)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="maintenance" name="Maintenance" stroke="hsl(var(--warning))" fill="url(#colorMaintenance)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -237,19 +240,27 @@ const Reports: React.FC = () => {
           <CardContent>
             <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={maintenanceByTypeData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="type" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickFormatter={(v) => `${v / 1000}k`} />
+                <BarChart data={maintenanceByTypeData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis dataKey="type" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickFormatter={(v) => `${v / 1000}k`} tickLine={false} axisLine={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: 'hsl(var(--card))',
                       border: '1px solid hsl(var(--border))',
                       borderRadius: '8px',
                     }}
-                    formatter={(value: number) => [`${value.toLocaleString()} Ar`]}
+                    itemStyle={{ fontSize: '12px' }}
+                    formatter={(value: number) => [`${value.toLocaleString()} Ar`, 'Coût']}
                   />
-                  <Bar dataKey="cout" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="cout" name="Maintenance" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="cout"
+                      position="top"
+                      formatter={(v: number) => v > 0 ? `${(v / 1000).toFixed(0)}k` : ''}
+                      style={{ fontSize: '10px', fill: 'hsl(var(--muted-foreground))' }}
+                    />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -271,8 +282,8 @@ const Reports: React.FC = () => {
               <thead>
                 <tr className="border-b border-border">
                   <th className="text-left py-3 px-4 font-medium text-muted-foreground">Véhicule</th>
+                  <th className="text-right py-3 px-4 font-medium text-muted-foreground">Ancienneté</th>
                   <th className="text-right py-3 px-4 font-medium text-muted-foreground">Missions</th>
-                  <th className="text-right py-3 px-4 font-medium text-muted-foreground">Kilométrage</th>
                   <th className="text-right py-3 px-4 font-medium text-muted-foreground">Consommation</th>
                   <th className="text-right py-3 px-4 font-medium text-muted-foreground">Performance</th>
                 </tr>
@@ -280,7 +291,12 @@ const Reports: React.FC = () => {
               <tbody>
                 {vehicleUsage.map((vehicle: any, index: number) => {
                   const consumption = vehicle.consumption;
-                  const performance = Math.round(80 + Math.random() * 20); // Placeholder for actual perf algorithm if needed
+
+                  // Calculate performance based on age (ancienneté)
+                  // Formula: loses 1.5% per year, min 60% for very old vehicles
+                  const age = Number(vehicle.age_years) || 0;
+                  const performance = Math.max(60, Math.min(100, Math.round(100 - (age * 1.5))));
+
                   return (
                     <tr key={vehicle.vehicule} className="border-b border-border/50 hover:bg-secondary/30 transition-colors">
                       <td className="py-3 px-4">
@@ -288,14 +304,22 @@ const Reports: React.FC = () => {
                           <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
                             <Car className="h-4 w-4 text-primary" />
                           </div>
-                          <span className="font-medium">{vehicle.vehicule}</span>
+                          <div className="flex flex-col">
+                            <span className="font-medium">{vehicle.vehicule}</span>
+                            <span className="text-[10px] text-muted-foreground uppercase">{vehicle.type_vehicule}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-right py-3 px-4">
+                        <div className="flex flex-col items-end">
+                          <span className="font-mono text-sm">{vehicle.age_years} ans</span>
+                          <span className="text-[9px] text-muted-foreground uppercase tracking-tighter">Ancienneté</span>
                         </div>
                       </td>
                       <td className="text-right py-3 px-4 font-mono">{vehicle.missions}</td>
-                      <td className="text-right py-3 px-4 font-mono">{vehicle.km.toLocaleString()} km</td>
                       <td className="text-right py-3 px-4 font-mono">{consumption} L/100</td>
                       <td className="text-right py-3 px-4">
-                        <Badge variant={performance >= 90 ? 'success' : performance >= 80 ? 'warning' : 'destructive'}>
+                        <Badge variant={performance >= 90 ? 'success' : performance >= 75 ? 'warning' : 'destructive'}>
                           {performance}%
                         </Badge>
                       </td>

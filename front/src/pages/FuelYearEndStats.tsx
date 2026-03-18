@@ -16,8 +16,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { Input } from '@/components/ui/input';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface MonthlyData {
     month: number;
@@ -52,8 +54,9 @@ const EditableForecast: React.FC<{
     vehicleId: string;
     year: number;
     month: number;
+    canEdit: boolean;
     onUpdate: () => void;
-}> = ({ value, vehicleId, year, month, onUpdate }) => {
+}> = ({ value, vehicleId, year, month, canEdit, onUpdate }) => {
     const [editing, setEditing] = useState(false);
     const [tempValue, setTempValue] = useState(value.toString());
 
@@ -123,16 +126,20 @@ const EditableForecast: React.FC<{
 
     return (
         <div
-            className="flex items-center gap-1 cursor-pointer hover:bg-muted/30 rounded px-2 py-1 group"
-            onClick={() => setEditing(true)}
+            className={cn(
+                "flex items-center gap-1 rounded px-2 py-1 group",
+                canEdit ? "cursor-pointer hover:bg-muted/30" : "cursor-default"
+            )}
+            onClick={() => canEdit && setEditing(true)}
         >
             <span className="text-sm">{value > 0 ? value.toLocaleString() : '—'}</span>
-            <Edit2 className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+            {canEdit && <Edit2 className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />}
         </div>
     );
 };
 
 const FuelYearEndStats: React.FC = () => {
+    const { user } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -149,41 +156,121 @@ const FuelYearEndStats: React.FC = () => {
         queryClient.invalidateQueries({ queryKey: ['yearEndBalanceWithBudgets', selectedYear] });
     };
 
-    const exportToExcel = () => {
+    const exportToPDF = () => {
         if (!yearEndData) return;
 
-        const wsData = [
-            ['Suivi Budget Carburant - Année ' + selectedYear],
-            [''],
-            ['Véhicule', 'Immatriculation', 'Marque',
-                ...(['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'].flatMap(m => [
-                    `${m} Prév`, `${m} Cons`
-                ])),
-                'Solde Fin Année'
-            ]
+        const doc = new jsPDF({
+            orientation: 'landscape',
+            unit: 'mm',
+            format: 'a4'
+        });
+
+        const title = `SUIVI BUDGÉTAIRE CARBURANT - ANNÉE ${selectedYear}`;
+        doc.setFontSize(16);
+        doc.setFont('helvetica', 'bold');
+        doc.text(title, 14, 15);
+
+        // Add generation info
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100);
+        doc.text(`Généré le: ${new Date().toLocaleDateString('fr-FR')} | Utilisateur: ${user?.name || 'Admin'}`, 14, 21);
+
+        // Add KPI summary
+        doc.setFontSize(10);
+        doc.setTextColor(0);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Budget Total Prévu: ${yearEndData.grand_total_forecast?.toLocaleString()} Ar`, 14, 30);
+        doc.text(`Montant Consommé: ${yearEndData.grand_total_consumed?.toLocaleString()} Ar`, 85, 30);
+        doc.text(`Solde Restant: ${yearEndData.grand_total_balance?.toLocaleString()} Ar`, 155, 30);
+        doc.text(`Dépassements: ${yearEndData.total_overruns} mois`, 225, 30);
+
+        // Hierarchical headers
+        // Row 1: Vehicle, then Months (each spanning 3 columns), then Total
+        const headerRow1 = [
+            { content: 'VÉHICULE', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } },
+            ...months.map(m => ({ content: m.toUpperCase(), colSpan: 3, styles: { halign: 'center' } })),
+            { content: 'SOLDE', rowSpan: 2, styles: { halign: 'center', valign: 'middle' } }
         ];
 
-        yearEndData.vehicles_data.forEach((v: any) => {
-            const row = [
-                v.immatriculation,
-                v.immatriculation,
-                v.marque,
-            ];
+        // Row 2: P, C, D for each month
+        const headerRow2 = [];
+        for (let i = 0; i < 12; i++) {
+            headerRow2.push({ content: 'P', styles: { halign: 'center' } });
+            headerRow2.push({ content: 'C', styles: { halign: 'center' } });
+            headerRow2.push({ content: 'D', styles: { halign: 'center' } });
+        }
+
+        const tableBody = yearEndData.vehicles_data.map((v: any) => {
+            const row = [v.immatriculation];
 
             for (let m = 1; m <= 12; m++) {
                 const monthData = v.monthly_data.find((md: any) => md.month === m);
-                row.push(monthData?.forecast || 0);
-                row.push(monthData?.consumed || 0);
+                const forecast = monthData?.forecast || 0;
+                const consumed = monthData?.consumed || 0;
+                const diff = forecast - consumed;
+                row.push(forecast > 0 ? forecast.toLocaleString() : '-');
+                row.push(consumed > 0 ? consumed.toLocaleString() : '-');
+                row.push(diff !== 0 ? diff.toLocaleString() : '-');
             }
 
-            row.push(v.last_balance);
-            wsData.push(row);
+            row.push(v.last_balance?.toLocaleString() || '0');
+            return row;
         });
 
-        const ws = XLSX.utils.aoa_to_sheet(wsData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Budgets");
-        XLSX.writeFile(wb, `Budget_Carburant_${selectedYear}.xlsx`);
+        (autoTable as any)(doc, {
+            head: [headerRow1, headerRow2],
+            body: tableBody,
+            startY: 35,
+            theme: 'grid',
+            styles: { 
+                fontSize: 6, 
+                cellPadding: 1,
+                overflow: 'hidden'
+            },
+            headStyles: { 
+                fillColor: [45, 55, 72], 
+                textColor: 255, 
+                fontStyle: 'bold',
+                lineWidth: 0.1
+            },
+            columnStyles: {
+                0: { fontStyle: 'bold', cellWidth: 22 },
+                37: { fontStyle: 'bold', halign: 'right', cellWidth: 20 }
+            },
+            // Distribute remaining width to months
+            didParseCell: (data: any) => {
+                if (data.section === 'body') {
+                    // Right align numbers
+                    if (data.column.index > 0) {
+                        data.cell.styles.halign = 'right';
+                    }
+                    
+                    // Colors for Diff columns (index 3, 6, 9, etc.)
+                    if (data.column.index > 0 && data.column.index < 37 && (data.column.index % 3 === 0)) {
+                        const valStr = data.cell.raw as string;
+                        if (valStr !== '-') {
+                            const val = parseFloat(valStr.replace(/\s/g, ''));
+                            if (val < 0) {
+                                data.cell.styles.textColor = [220, 38, 38]; // Red
+                                data.cell.styles.fontStyle = 'bold';
+                            } else if (val > 0) {
+                                data.cell.styles.textColor = [5, 150, 105]; // Green
+                            }
+                        }
+                    }
+                }
+            },
+            margin: { left: 10, right: 10 }
+        });
+
+        // Add legend
+        const finalY = (doc as any).lastAutoTable.finalY + 10;
+        doc.setFontSize(8);
+        doc.setTextColor(100);
+        doc.text('LÉGENDE : P = Prévision (Budget) | C = Consommation Réelle | D = Différence (P - C). Valeurs en Ariary (Ar).', 14, finalY);
+
+        doc.save(`Suivi_Budget_${selectedYear}.pdf`);
     };
 
     const months = [
@@ -221,9 +308,9 @@ const FuelYearEndStats: React.FC = () => {
                         </Select>
                     </div>
 
-                    <Button onClick={exportToExcel} variant="outline" className="gap-2">
+                    <Button onClick={exportToPDF} variant="outline" className="gap-2">
                         <Download className="h-4 w-4" />
-                        Exporter
+                        Exporter PDF
                     </Button>
                 </div>
             </div>
@@ -312,16 +399,19 @@ const FuelYearEndStats: React.FC = () => {
                                                     Véhicule
                                                 </th>
                                                 {months.map((month, idx) => (
-                                                    <th key={idx} className="border-r border-border min-w-[200px] w-[200px]">
+                                                    <th key={idx} className="border-r border-border min-w-[240px] w-[240px]">
                                                         <div className="font-black uppercase text-xs tracking-wider text-center p-2 bg-muted/20 border-b border-border/50">
                                                             {month.toUpperCase()}
                                                         </div>
-                                                        <div className="grid grid-cols-2">
-                                                            <div className="p-2 text-center text-[10px] font-bold text-blue-600 border-r border-border/50 bg-blue-50/30">
+                                                        <div className="grid grid-cols-3">
+                                                            <div className="p-2 text-center text-[10px] font-bold text-blue-600 dark:text-blue-400 border-r border-border/50 bg-blue-50/30 dark:bg-blue-900/20">
                                                                 PRÉV.
                                                             </div>
-                                                            <div className="p-2 text-center text-[10px] font-bold text-green-600 bg-green-50/30">
+                                                            <div className="p-2 text-center text-[10px] font-bold text-green-600 dark:text-green-400 border-r border-border/50 bg-green-50/30 dark:bg-green-900/20">
                                                                 CONS.
+                                                            </div>
+                                                            <div className="p-2 text-center text-[10px] font-bold text-slate-600 dark:text-slate-200 bg-slate-50/30 dark:bg-slate-800/50">
+                                                                DIFF.
                                                             </div>
                                                         </div>
                                                     </th>
@@ -358,7 +448,7 @@ const FuelYearEndStats: React.FC = () => {
 
                                                         return (
                                                             <td key={monthIdx} className="p-0 border-r border-border h-[60px]">
-                                                                <div className="grid grid-cols-2 h-full">
+                                                                <div className="grid grid-cols-3 h-full">
                                                                     <div className={cn(
                                                                         "flex items-center justify-center p-1 border-r border-border/50 transition-colors h-full relative",
                                                                         "hover:bg-muted/50 cursor-pointer"
@@ -368,15 +458,23 @@ const FuelYearEndStats: React.FC = () => {
                                                                             vehicleId={vehicle.vehicle_id}
                                                                             year={selectedYear}
                                                                             month={monthIdx + 1}
+                                                                            canEdit={user?.role !== 'direction'}
                                                                             onUpdate={handleBudgetUpdate}
                                                                         />
                                                                     </div>
                                                                     <div className={cn(
-                                                                        "flex items-center justify-center p-1 h-full text-xs transition-colors",
+                                                                        "flex items-center justify-center p-1 border-r border-border/50 h-full text-xs transition-colors",
                                                                         consumed > 0 && "font-medium",
-                                                                        exceeded && "bg-red-100/50 text-red-700 font-bold"
+                                                                        exceeded && "bg-red-50 text-red-600"
                                                                     )}>
                                                                         {consumed > 0 ? consumed.toLocaleString() : '—'}
+                                                                    </div>
+                                                                    <div className={cn(
+                                                                        "flex items-center justify-center p-1 h-full text-xs font-bold",
+                                                                        (forecast - consumed) > 0 ? "text-emerald-500 dark:text-emerald-400" : 
+                                                                        (forecast - consumed) < 0 ? "text-rose-500 dark:text-rose-400" : "text-slate-400 dark:text-slate-500"
+                                                                    )}>
+                                                                        {(forecast - consumed) !== 0 ? (forecast - consumed).toLocaleString() : '—'}
                                                                     </div>
                                                                 </div>
                                                             </td>
@@ -398,9 +496,10 @@ const FuelYearEndStats: React.FC = () => {
                     </Card>
 
                     <div className="text-xs text-muted-foreground text-center italic space-y-1">
-                        <p>* <strong>Prév</strong> = Budget prévisionnel (cliquez pour modifier)</p>
-                        <p>* <strong>Cons</strong> = Montant total acheté dans le mois</p>
-                        <p>* Les cellules en rouge indiquent un dépassement budgétaire</p>
+                        <p> * <strong>Prév</strong> = Budget prévisionnel (cliquez pour modifier)</p>
+                        <p> * <strong>Cons</strong> = Montant total acheté dans le mois</p>
+                        <p> * <strong>Diff</strong> = Différence (Prévision - Consommé)</p>
+                        <p> * Les cellules en rouge indiquent un dépassement budgétaire</p>
                     </div>
                 </>
             )}

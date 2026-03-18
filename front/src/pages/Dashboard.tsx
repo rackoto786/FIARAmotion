@@ -7,7 +7,7 @@ import { MaintenanceChart } from '@/components/dashboard/MaintenanceChart';
 import { VehicleUsageChart } from '@/components/dashboard/VehicleUsageChart';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { PageHeader } from '@/components/common/PageHeader';
-import { Car, Users, Wrench, MapPin, Fuel, AlertTriangle, CheckCircle, TrendingUp } from 'lucide-react';
+import { Car, Users, Wrench, MapPin, Fuel, AlertTriangle, CheckCircle, TrendingUp, Truck, CalendarCheck, Route, Clock as ClockIcon } from 'lucide-react';
 import {
   Card,
   CardContent,
@@ -31,6 +31,16 @@ const Dashboard: React.FC = () => {
       const res = await apiClient.get<any>('/dashboard/stats');
       return res.data;
     },
+  });
+
+  // For drivers: fetch their upcoming missions
+  const { data: driverMissions = [] } = useQuery({
+    queryKey: ['missions', 'driver'],
+    queryFn: async () => {
+      const res = await apiClient.get<any[]>('/missions');
+      return res.data || [];
+    },
+    enabled: user?.role === 'driver',
   });
 
   if (isLoading || !stats) {
@@ -198,7 +208,7 @@ const Dashboard: React.FC = () => {
           For now, 'Maintenance' and 'Consommation' global stats might distract drivers/collabs.
           Let's conditionally render Secondary Section too.
       */}
-      {(!stats.role || stats.role === 'admin') && (
+      {(['admin', 'technician', 'direction'].includes(stats.role)) && (
         <section className="animate-slide-up [animation-delay:200ms]">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <StatsCard
@@ -238,53 +248,141 @@ const Dashboard: React.FC = () => {
       )}
 
       {/* Analysis Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-slide-up [animation-delay:300ms]">
-        <Card variant="glass" className="vision-card-primary overflow-hidden">
-          <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Fuel className="h-4 w-4 text-primary" />
-              Analyse Carburant
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-6">
-            <FuelChart data={stats.fuelByMonth} />
-          </CardContent>
-        </Card>
-
-        <Card variant="glass" className="vision-card-info overflow-hidden">
-          <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <Wrench className="h-4 w-4 text-info" />
-              Répartition Maintenance
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-6">
-            <MaintenanceChart data={stats.maintenanceByType} />
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-slide-up [animation-delay:400ms]">
-        <div className="lg:col-span-8">
-          <Card variant="glass" className="vision-card-success overflow-hidden h-full">
-            <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
+      {stats.role === 'driver' ? (
+        // --- Driver-specific bottom section ---
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-slide-up [animation-delay:300ms]">
+          {/* Upcoming missions for driver */}
+          <Card variant="glass" className="overflow-hidden">
+            <CardHeader className="border-b border-primary/10 bg-primary/5 pb-4">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <Car className="h-4 w-4 text-primary" />
-                Utilisation par Véhicule
+                <CalendarCheck className="h-4 w-4 text-primary" />
+                Mes Prochaines Missions
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {(() => {
+                const upcoming = driverMissions
+                  .filter((m: any) => m.conducteurId === user?.id && ['planifie', 'nouveau', 'en_cours'].includes(m.state))
+                  .sort((a: any, b: any) => new Date(a.dateDebut).getTime() - new Date(b.dateDebut).getTime())
+                  .slice(0, 5);
+
+                if (upcoming.length === 0) {
+                  return (
+                    <div className="p-8 text-center space-y-2">
+                      <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-3">
+                        <Truck className="h-6 w-6 text-primary" />
+                      </div>
+                      <p className="text-sm font-semibold">Aucune mission prévue</p>
+                      <p className="text-xs text-muted-foreground">Vous n'avez pas de missions planifiées.</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="divide-y divide-border/40">
+                    {upcoming.map((m: any) => {
+                      const stateColors: Record<string, string> = {
+                        en_cours: 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30',
+                        planifie: 'bg-blue-500/15 text-blue-600 border-blue-500/30',
+                        nouveau: 'bg-amber-500/15 text-amber-600 border-amber-500/30',
+                      };
+                      const stateLabels: Record<string, string> = {
+                        en_cours: 'En cours',
+                        planifie: 'Planifiée',
+                        nouveau: 'En attente',
+                      };
+                      return (
+                        <div key={m.id} className="p-4 flex items-center gap-3 hover:bg-muted/30 transition-all group">
+                          <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                            <Route className="h-4 w-4 text-primary" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold truncate">{m.titre || m.lieuDestination || 'Mission'}</p>
+                            <p className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                              <ClockIcon className="h-3 w-3" />
+                              {format(new Date(m.dateDebut), 'dd MMM yyyy', { locale: fr })}
+                              {m.lieuDepart && m.lieuDestination && (
+                                <span className="ml-1 opacity-70">· {m.lieuDepart} → {m.trajet?.split(' --> ').pop() || m.lieuDestination}</span>
+                              )}
+                            </p>
+                          </div>
+                          <Badge className={`text-[10px] px-2 h-5 border shrink-0 ${stateColors[m.state] || 'bg-slate-500/15 text-slate-600'}`}>
+                            {stateLabels[m.state] || m.state}
+                          </Badge>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+
+          {/* Personal fuel consumption chart */}
+          <Card variant="glass" className="overflow-hidden">
+            <CardHeader className="border-b border-primary/10 bg-primary/5 pb-4">
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <Fuel className="h-4 w-4 text-primary" />
+                Historique Carburant (Flotte)
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6">
-              <VehicleUsageChart data={stats.vehicleUsage} />
+              <FuelChart data={stats.fuelByMonth} />
             </CardContent>
           </Card>
         </div>
-        <div className="lg:col-span-4 space-y-8">
-          <ComplianceAlerts />
-          {stats.role === 'admin' && (
-            <OnlineUsersCard />
-          )}
-        </div>
-      </div>
+      ) : (
+        // --- Default bottom section for admin/tech/direction/collaborator ---
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-slide-up [animation-delay:300ms]">
+            <Card variant="glass" className="vision-card-primary overflow-hidden">
+              <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
+                <CardTitle className="text-sm font-bold flex items-center gap-2">
+                  <Fuel className="h-4 w-4 text-primary" />
+                  Analyse Carburant
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-6">
+                <FuelChart data={stats.fuelByMonth} />
+              </CardContent>
+            </Card>
+
+            <Card variant="glass" className="vision-card-info overflow-hidden">
+              <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
+                <CardTitle className="text-sm font-bold flex items-center gap-2">
+                  <Wrench className="h-4 w-4 text-info" />
+                  Répartition Maintenance
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-6">
+                <MaintenanceChart data={stats.maintenanceByType} />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-slide-up [animation-delay:400ms]">
+            <div className="lg:col-span-8">
+              <Card variant="glass" className="vision-card-success overflow-hidden">
+                <CardHeader className="border-b border-white/5 bg-white/5 pb-4">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <Car className="h-4 w-4 text-primary" />
+                    Utilisation par Véhicule
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-6">
+                  <VehicleUsageChart data={stats.vehicleUsage} />
+                </CardContent>
+              </Card>
+            </div>
+            <div className="lg:col-span-4 space-y-8">
+              <ComplianceAlerts />
+              {(stats.role === 'admin' || stats.role === 'technician' || stats.role === 'direction') && (
+                <OnlineUsersCard />
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

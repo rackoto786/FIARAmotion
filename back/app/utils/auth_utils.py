@@ -42,3 +42,13 @@ def token_required(f):
         return f(*args, **kwargs)
 
     return decorated
+
+def roles_required(allowed_roles):
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            if not hasattr(g, 'user') or g.user.role not in allowed_roles:
+                return jsonify({'message': 'Accès non autorisé : privilèges insuffisants'}), 403
+            return f(*args, **kwargs)
+        return decorated
+    return decorator

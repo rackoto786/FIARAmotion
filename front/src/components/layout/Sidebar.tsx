@@ -16,9 +16,10 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Shield,
   Palette,
+  Navigation,
+  LogOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -60,7 +61,7 @@ const navItems: NavItem[] = [
     icon: Users,
     label: 'Conducteurs',
     path: '/drivers',
-    roles: ['admin', 'technician', 'driver', 'direction'],
+    roles: ['admin', 'technician', 'driver', 'direction', 'collaborator'],
   },
   {
     icon: Wrench,
@@ -72,7 +73,7 @@ const navItems: NavItem[] = [
     icon: Fuel,
     label: 'Carburants',
     path: '/fuel',
-    roles: ['admin', 'technician', 'driver', 'direction', 'collaborator'],
+    roles: ['admin', 'technician', 'direction'],
   },
   {
     icon: MapPin,
@@ -80,6 +81,12 @@ const navItems: NavItem[] = [
     path: '/missions',
     roles: ['admin', 'technician', 'driver', 'direction', 'collaborator'],
     badge: 2,
+  },
+  {
+    icon: Navigation,
+    label: 'Suivi GPS',
+    path: '/suivi-gps',
+    roles: ['admin', 'technician'],
   },
   {
     icon: Calendar,
@@ -91,7 +98,7 @@ const navItems: NavItem[] = [
     icon: Shield,
     label: 'Échéances',
     path: '/compliance',
-    roles: ['admin', 'technician'],
+    roles: ['admin', 'technician', 'direction'],
   },
   {
     icon: FileText,
@@ -293,34 +300,45 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggle }) => {
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-white truncate capitalize">{user.name}</p>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex items-center justify-between gap-2 mt-1">
                 <Badge className="bg-white/10 text-white/80 border-white/20 text-[10px] font-medium h-4 px-2 leading-none capitalize">
                   {ROLE_LABELS[user.role]}
                 </Badge>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => logout()}
+                      className="h-7 w-7 text-white/40 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
+                    >
+                      <LogOut className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="bg-rose-600 text-white border-none text-[10px] font-black">
+                    DÉCONNEXION
+                  </TooltipContent>
+                </Tooltip>
               </div>
             </div>
           )}
 
-          {!isCollapsed && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-white/70 hover:text-white hover:bg-white/10 rounded-xl"
-              onClick={logout}
-            >
-              <LogOut className="h-5 w-5" />
-            </Button>
-          )}
-
           {isCollapsed && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-white/70 hover:text-white hover:bg-white/10 rounded-xl"
-              onClick={logout}
-            >
-              <LogOut className="h-5 w-5" />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => logout()}
+                  className="h-9 w-9 text-white/40 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all"
+                >
+                  <LogOut className="h-5 w-5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" className="bg-rose-600 text-white border-none text-[10px] font-black">
+                DÉCONNEXION
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       </div>

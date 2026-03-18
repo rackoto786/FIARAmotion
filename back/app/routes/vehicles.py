@@ -52,6 +52,10 @@ def vehicle_to_dict(vehicle: Vehicle) -> dict:
         "notes": vehicle.notes,
         
         # New periodic maintenance fields
+        "vidange_interval_km": vehicle.vidange_interval_km,
+        "last_vidange_km": vehicle.last_vidange_km,
+        "filtre_interval_km": vehicle.filtre_interval_km,
+        "last_filtre_km": vehicle.last_filtre_km,
         "filtre_air_interval_km": vehicle.filtre_air_interval_km,
         "last_filtre_air_km": vehicle.last_filtre_air_km,
         "filtre_carburant_interval_km": vehicle.filtre_carburant_interval_km,
@@ -155,6 +159,30 @@ def create_vehicle():
             conducteur_id=conducteur_id,
             service_id=service_id,
             notes=data.get("notes") or None,
+            
+            # Periodic Maintenance
+            vidange_interval_km=int(data.get("vidange_interval_km", 5000)),
+            last_vidange_km=int(data.get("last_vidange_km", 0)),
+            filtre_interval_km=int(data.get("filtre_interval_km", 5000)),
+            last_filtre_km=int(data.get("last_filtre_km", 0)),
+            filtre_air_interval_km=int(data.get("filtre_air_interval_km", 10000)),
+            last_filtre_air_km=int(data.get("last_filtre_air_km", 0)),
+            filtre_carburant_interval_km=int(data.get("filtre_carburant_interval_km", 10000)),
+            last_filtre_carburant_km=int(data.get("last_filtre_carburant_km", 0)),
+            filtre_habitacle_interval_km=int(data.get("filtre_habitacle_interval_km", 10000)),
+            last_filtre_habitacle_km=int(data.get("last_filtre_habitacle_km", 0)),
+            freins_interval_km=int(data.get("freins_interval_km", 20000)),
+            last_freins_km=int(data.get("last_freins_km", 0)),
+            amortisseur_interval_km=int(data.get("amortisseur_interval_km", 50000)),
+            last_amortisseur_km=int(data.get("last_amortisseur_km", 0)),
+            pneus_interval_km=int(data.get("pneus_interval_km", 30000)),
+            last_pneus_km=int(data.get("last_pneus_km", 0)),
+            distribution_interval_km=int(data.get("distribution_interval_km", 80000)),
+            last_distribution_km=int(data.get("last_distribution_km", 0)),
+            liquide_refroidissement_interval_km=int(data.get("liquide_refroidissement_interval_km", 40000)),
+            last_liquide_refroidissement_km=int(data.get("last_liquide_refroidissement_km", 0)),
+            pont_interval_km=int(data.get("pont_interval_km", 60000)),
+            last_pont_km=int(data.get("last_pont_km", 0)),
         )
         db.session.add(vehicle)
         db.session.commit()
@@ -235,6 +263,8 @@ def update_vehicle(vehicle_id: str):
 
         # New Periodic Maintenance Fields
         int_fields = [
+            'vidange_interval_km', 'last_vidange_km',
+            'filtre_interval_km', 'last_filtre_km',
             'filtre_air_interval_km', 'last_filtre_air_km',
             'filtre_carburant_interval_km', 'last_filtre_carburant_km',
             'filtre_habitacle_interval_km', 'last_filtre_habitacle_km',
@@ -248,11 +278,19 @@ def update_vehicle(vehicle_id: str):
         
         for field in int_fields:
             if field in data:
-                # Use default 0 or high number? Better to preserve or set.
-                # If value is present, cast to int.
                 val = data[field]
                 if val not in (None, ""):
-                    setattr(vehicle, field, int(val))
+                    new_val = int(val)
+                    # Reset alert flag if the value actually changed
+                    if getattr(vehicle, field) != new_val:
+                        setattr(vehicle, field, new_val)
+                        
+                        # Logic to reset alert flag
+                        if "_interval_km" in field or "last_" in field:
+                            base = field.replace("_interval_km", "").replace("last_", "").replace("_km", "")
+                            alert_flag = f"{base}_alert_sent"
+                            if hasattr(vehicle, alert_flag):
+                                setattr(vehicle, alert_flag, False)
 
         # Date fields
         if "date_acquisition" in data and data["date_acquisition"]:

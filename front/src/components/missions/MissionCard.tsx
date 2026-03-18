@@ -3,8 +3,8 @@ import { Mission, Vehicle, Driver } from '@/types';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { MapPin, User, Truck, MoreHorizontal, ChevronRight, Pencil, Trash2, Route, FileText, Ban, Play, CheckCircle } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { MapPin, User, Truck, MoreHorizontal, ChevronRight, Pencil, Trash2, Route, FileText, Ban, Play, CheckCircle, Calendar, UserCheck } from 'lucide-react';
+import { cn, formatFullDateFr } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
@@ -15,10 +15,10 @@ interface MissionCardProps {
     onDetails: (mission: Mission) => void;
     onEdit?: (mission: Mission) => void;
     onDelete?: (mission: Mission) => void;
-    onCR?: (mission: Mission) => void;
     onCancel?: (mission: Mission) => void;
     onStart?: (mission: Mission) => void;
     onFinish?: (mission: Mission) => void;
+    onExportPDF?: (mission: Mission) => void;
 }
 
 export const MissionCard: React.FC<MissionCardProps> = ({
@@ -28,10 +28,10 @@ export const MissionCard: React.FC<MissionCardProps> = ({
     onDetails,
     onEdit,
     onDelete,
-    onCR,
     onCancel,
     onStart,
-    onFinish
+    onFinish,
+    onExportPDF
 }) => {
     const getProgress = (state: string) => {
         switch (state) {
@@ -94,24 +94,36 @@ export const MissionCard: React.FC<MissionCardProps> = ({
 
                 {/* Left Section: Info & Title */}
                 <div className="flex-1 min-w-[180px] space-y-1.5">
-                    <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-0 font-mono text-[9px] px-1.5 py-0 rounded-sm">
+                    <div className="flex items-center gap-3">
+                        <Badge variant="outline" className="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-0 font-mono text-[9px] px-1.5 py-0 rounded-sm shrink-0">
                             MS-{mission.reference.split('-').pop()}
                         </Badge>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-primary transition-colors">
+                            {mission.titre || "Mission Sans Titre"}
+                        </h3>
                     </div>
 
                     <div>
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-primary transition-colors">
-                            {mission.missionnaire || "Mission Sans Titre"}
-                        </h3>
-                        <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground dark:text-zinc-400">
+                        <div className="flex items-center gap-1.5 mt-0.5 text-blue-600 dark:text-blue-400 font-bold text-[10px] bg-blue-50/50 dark:bg-blue-900/20 px-1.5 py-0.5 rounded-sm w-fit">
+                            <Calendar className="h-3 w-3" />
+                            <span>{formatFullDateFr(mission.dateDebut)}</span>
+                        </div>
+                        <div className="flex flex-col gap-1 mt-1.5 text-[10px] text-muted-foreground dark:text-zinc-400">
                             <div className="flex items-center gap-1">
                                 <User className="h-3 w-3 opacity-70" />
-                                <span>{driver ? `${driver.prenom} ${driver.nom}` : "Inconnu"}</span>
+                                <span>Missionnaire: {mission.missionnaire || "N/A"}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <UserCheck className="h-3 w-3 opacity-70" />
+                                <span>Chauffeur: {driver ? `${driver.prenom} ${driver.nom}` : "Inconnu"}</span>
                             </div>
                             <div className="flex items-center gap-1">
                                 <Truck className="h-3 w-3 opacity-70" />
                                 <span>{vehicle ? `${vehicle.marque} ${vehicle.modele}` : "N/A"}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <UserCheck className="h-3 w-3 opacity-70" />
+                                <span className="truncate">Demandé par: {mission.createdByName || "Inconnu"}</span>
                             </div>
                         </div>
                     </div>
@@ -187,9 +199,14 @@ export const MissionCard: React.FC<MissionCardProps> = ({
                                         <Play className="h-3 w-3" /> Démarrer
                                     </DropdownMenuItem>
                                 )}
-                                {onFinish && mission.state === 'en_cours' && (
-                                    <DropdownMenuItem onClick={() => onFinish(mission)} className="text-xs gap-2 text-green-600 focus:text-green-600 focus:bg-green-50 dark:focus:bg-green-900/10 cursor-pointer">
-                                        <CheckCircle className="h-3 w-3" /> Terminer
+                                {onFinish && ['termine', 'en_cours'].includes(mission.state) && (
+                                    <DropdownMenuItem onClick={() => onFinish(mission)} className="text-xs gap-2 text-emerald-600 focus:text-emerald-600 focus:bg-emerald-50 dark:focus:bg-emerald-900/10 cursor-pointer">
+                                        <CheckCircle className="h-3 w-3" /> Terminer & Archiver
+                                    </DropdownMenuItem>
+                                )}
+                                {onExportPDF && (
+                                    <DropdownMenuItem onClick={() => onExportPDF(mission)} className="text-xs gap-2 text-blue-600 focus:text-blue-600 focus:bg-blue-50 dark:focus:bg-blue-900/10 cursor-pointer">
+                                        <FileText className="h-3 w-3" /> Exporter PDF
                                     </DropdownMenuItem>
                                 )}
                                 {onDelete && (
@@ -210,12 +227,14 @@ export const MissionCard: React.FC<MissionCardProps> = ({
                             </DropdownMenuContent>
                         </DropdownMenu>
 
-                        {onCR && (
+
+
+                        {onExportPDF && (
                             <Button
-                                onClick={(e) => { e.stopPropagation(); onCR(mission); }}
-                                className="bg-purple-600 dark:bg-purple-500 text-white hover:bg-purple-700 dark:hover:bg-purple-600 rounded-full h-7 px-3 text-[10px] font-bold gap-1 animate-in fade-in zoom-in duration-300"
+                                onClick={(e) => { e.stopPropagation(); onExportPDF(mission); }}
+                                className="bg-blue-600 dark:bg-blue-500 text-white hover:bg-blue-700 dark:hover:bg-blue-600 rounded-full h-7 px-3 text-[10px] font-bold gap-1 animate-in fade-in zoom-in duration-300"
                             >
-                                <FileText className="h-2 w-2" /> CR Mission
+                                <FileText className="h-2.5 w-2.5" /> Exporter PDF
                             </Button>
                         )}
 

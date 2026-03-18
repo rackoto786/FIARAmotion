@@ -183,11 +183,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuToggle }) => {
                   <span className="text-xs font-normal text-muted-foreground">{user?.email}</span>
                 </div>
               </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>Mon profil</DropdownMenuItem>
-              <DropdownMenuItem>Préférences</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive">Déconnexion</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

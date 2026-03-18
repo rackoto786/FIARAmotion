@@ -3,6 +3,7 @@ from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_mail import Mail
+from dotenv import load_dotenv
 from .config import Config
 
 db = SQLAlchemy()
@@ -11,6 +12,7 @@ mail = Mail()
 
 
 def create_app(config_class: type[Config] = Config) -> Flask:
+    load_dotenv()
     app = Flask(__name__)
     app.config.from_object(config_class)
     # Autorise les routes avec ou sans slash final pour éviter les 308 (CORS préflight)

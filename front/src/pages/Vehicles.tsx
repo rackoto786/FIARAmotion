@@ -244,7 +244,7 @@ const Vehicles: React.FC = () => {
       setIsEditOpen(false);
       resetForm();
       toast({
-        title: "Succès",
+        title: "✔ Enregistrement réussi",
         description: "Le véhicule a été enregistré avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"
@@ -267,7 +267,7 @@ const Vehicles: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       toast({
-        title: "Succès",
+        title: "✔ Véhicule supprimé",
         description: "Le véhicule a été supprimé avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"
@@ -596,7 +596,8 @@ const Vehicles: React.FC = () => {
                           <p><strong>Raison:</strong> {
                             selectedVehicle.sous_statut_technique === 'en_reparation' ? 'En réparation' :
                               selectedVehicle.sous_statut_technique === 'entretien_periodique' ? 'Entretien périodique' :
-                                selectedVehicle.sous_statut_technique
+                                selectedVehicle.sous_statut_technique === 'pas_de_carburant' ? 'Pas de carburant' :
+                                  selectedVehicle.sous_statut_technique
                           }</p>
                         )}
                         {selectedVehicle.sous_statut_exceptionnel && (
@@ -890,6 +891,7 @@ const Vehicles: React.FC = () => {
                         <SelectContent>
                           <SelectItem value="en_reparation">En réparation</SelectItem>
                           <SelectItem value="entretien_periodique">Entretien périodique</SelectItem>
+                          <SelectItem value="pas_de_carburant">Pas de carburant</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

@@ -290,7 +290,10 @@ export const DayTimelineView: React.FC<DayTimelineViewProps> = ({
                                                                     config.bg,
                                                                     config.border
                                                                 )}
-                                                                title={`Mission: ${item.titre || 'N/A'}\nItinéraire: ${item.lieuDepart || ''} -> ${item.trajet || item.lieuDestination || ''}\nMissionnaire(s): ${item.missionnaire || 'N/A'}\nDescription: ${item.description}`}
+                                                                title={item.type === 'mission'
+                                                                    ? `PROJET: ${item.titre || 'N/A'}\nDemandé par: ${item.createdByName || 'Système'}\nItinéraire: ${item.lieuDepart || ''} -> ${item.trajet || item.lieuDestination || ''}\nMissionnaire(s): ${item.missionnaire || 'N/A'}\nDescription: ${item.description}`
+                                                                    : `RÉSERVATION: ${item.type.toUpperCase()}\nDemandé par: ${item.createdByName || 'Système'}\nDescription: ${item.description}`
+                                                                }
                                                             >
                                                                 <div className={cn("absolute left-0 top-0 bottom-0 w-[4px] shadow-[2px_0_10px_rgba(0,0,0,0.3)]", config.glow)} />
 
@@ -374,6 +377,6 @@ export const DayTimelineView: React.FC<DayTimelineViewProps> = ({
                     100% { opacity: 0.6; }
                 }
             `}</style>
-        </div>
+        </div >
     );
 };

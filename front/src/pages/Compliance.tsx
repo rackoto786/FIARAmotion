@@ -96,7 +96,7 @@ const COMPLIANCE_TYPES = [
 ];
 
 const CompliancePage = () => {
-    const { user } = useAuth();
+    const { user: authUser } = useAuth();
     const [entries, setEntries] = useState<Compliance[]>([]);
     const [vehicles, setVehicles] = useState<Vehicle[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -299,7 +299,7 @@ const CompliancePage = () => {
                         <Zap className="h-4 w-4 text-primary" />
                     </Button>
 
-                    {activeTab === 'documents' && (
+                    {activeTab === 'documents' && authUser?.role !== 'direction' && (
                         <Dialog open={isDialogOpen} onOpenChange={(open) => {
                             setIsDialogOpen(open);
                             if (!open) resetForm();
@@ -605,41 +605,43 @@ const CompliancePage = () => {
                                                     {new Intl.NumberFormat('fr-MG', { style: 'currency', currency: 'MGA' }).format(e.cout)}
                                                 </TableCell>
                                                 <TableCell className="text-right pr-6">
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
-                                                                <MoreVertical className="h-4 w-4" />
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-40 border-primary/10">
-                                                            <DropdownMenuItem onClick={() => handleEditOpen(e)} className="gap-2">
-                                                                <Pencil className="h-4 w-4" />
-                                                                Modifier
-                                                            </DropdownMenuItem>
-                                                            <AlertDialog>
-                                                                <AlertDialogTrigger asChild>
-                                                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-2 text-destructive">
-                                                                        <Trash2 className="h-4 w-4" />
-                                                                        Supprimer
-                                                                    </DropdownMenuItem>
-                                                                </AlertDialogTrigger>
-                                                                <AlertDialogContent className="border-destructive/20 bg-background/95 backdrop-blur-xl">
-                                                                    <AlertDialogHeader>
-                                                                        <AlertDialogTitle>Êtes-vous sûr ?</AlertDialogTitle>
-                                                                        <AlertDialogDescription>
-                                                                            Cette action supprimera définitivement cette échéance de la base de données.
-                                                                        </AlertDialogDescription>
-                                                                    </AlertDialogHeader>
-                                                                    <AlertDialogFooter>
-                                                                        <AlertDialogCancel className="rounded-full">Annuler</AlertDialogCancel>
-                                                                        <AlertDialogAction onClick={() => handleDelete(e.id)} className="bg-destructive hover:bg-destructive/90 rounded-full">
+                                                    {authUser?.role !== 'direction' && (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
+                                                                    <MoreVertical className="h-4 w-4" />
+                                                                </Button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end" className="w-40 border-primary/10">
+                                                                <DropdownMenuItem onClick={() => handleEditOpen(e)} className="gap-2">
+                                                                    <Pencil className="h-4 w-4" />
+                                                                    Modifier
+                                                                </DropdownMenuItem>
+                                                                <AlertDialog>
+                                                                    <AlertDialogTrigger asChild>
+                                                                        <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-2 text-destructive">
+                                                                            <Trash2 className="h-4 w-4" />
                                                                             Supprimer
-                                                                        </AlertDialogAction>
-                                                                    </AlertDialogFooter>
-                                                                </AlertDialogContent>
-                                                            </AlertDialog>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
+                                                                        </DropdownMenuItem>
+                                                                    </AlertDialogTrigger>
+                                                                    <AlertDialogContent className="border-destructive/20 bg-background/95 backdrop-blur-xl">
+                                                                        <AlertDialogHeader>
+                                                                            <AlertDialogTitle>Êtes-vous sûr ?</AlertDialogTitle>
+                                                                            <AlertDialogDescription>
+                                                                                Cette action supprimera définitivement cette échéance de la base de données.
+                                                                            </AlertDialogDescription>
+                                                                        </AlertDialogHeader>
+                                                                        <AlertDialogFooter>
+                                                                            <AlertDialogCancel className="rounded-full">Annuler</AlertDialogCancel>
+                                                                            <AlertDialogAction onClick={() => handleDelete(e.id)} className="bg-destructive hover:bg-destructive/90 rounded-full">
+                                                                                Supprimer
+                                                                            </AlertDialogAction>
+                                                                        </AlertDialogFooter>
+                                                                    </AlertDialogContent>
+                                                                </AlertDialog>
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         ))
@@ -650,7 +652,7 @@ const CompliancePage = () => {
                     </Card>
                 </>
             ) : (
-                <PeriodicMaintenance vehicles={vehicles} onRefresh={fetchData} />
+                <PeriodicMaintenance vehicles={vehicles} onRefresh={fetchData} userRole={authUser?.role} />
             )}
         </div>
     );

@@ -42,8 +42,8 @@ def log_action(user_id=None, action=None, entite=None, entite_id=None, details=N
         debug_info["final_user_id"] = user_id
         
         try:
-            with open(r"c:\Parc_auto\back\backend_debug.log", "a") as f:
-                f.write(json.dumps(debug_info) + "\n")
+            # Removed Windows-style debug path
+            pass
         except Exception as e:
             print(f"DEBUG LOG ERROR: {e}")
 
@@ -61,7 +61,7 @@ def log_action(user_id=None, action=None, entite=None, entite_id=None, details=N
             timestamp=datetime.now()
         )
         db.session.add(new_log)
-        db.session.commit()
+        # Commit will be handled by the route or scheduler calling this
     except Exception as e:
         db.session.rollback()
         print(f"Error logging action: {e}")

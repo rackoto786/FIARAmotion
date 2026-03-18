@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from .. import db
 from ..models import Driver, Vehicle
-from ..utils.auth_utils import token_required
+from ..utils.auth_utils import token_required, roles_required
 
 bp = Blueprint("drivers", __name__)
 
@@ -36,6 +36,7 @@ def get_driver(driver_id: str):
 
 @bp.post("/")
 @token_required
+@roles_required(['admin', 'technician'])
 def create_driver():
     data = request.get_json() or {}
 
@@ -83,6 +84,7 @@ def create_driver():
 @bp.put("/<string:driver_id>")
 @bp.patch("/<string:driver_id>")
 @token_required
+@roles_required(['admin', 'technician'])
 def update_driver(driver_id: str):
     driver = Driver.query.get_or_404(driver_id)
     data = request.get_json() or {}
@@ -112,6 +114,7 @@ def update_driver(driver_id: str):
 
 @bp.delete("/<string:driver_id>")
 @token_required
+@roles_required(['admin', 'technician'])
 def delete_driver(driver_id: str):
     driver = Driver.query.get_or_404(driver_id)
     

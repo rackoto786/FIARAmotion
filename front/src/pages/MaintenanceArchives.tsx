@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { Maintenance as MaintenanceType, Vehicle } from '@/types';
 import { DataTable } from '@/components/common/DataTable';
 import { PageHeader } from '@/components/common/PageHeader';
-import { Archive, ChevronLeft, Eye, FileText, Calendar, Filter, X } from 'lucide-react';
+import { Archive, ChevronLeft, Eye, FileText, Calendar, Filter, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { formatDateFr, cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
 import {
     Select,
     SelectContent,
@@ -23,9 +26,15 @@ import {
 
 const MaintenanceArchives: React.FC = () => {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const { user } = useAuth();
+    const { confirm } = useConfirm();
     const [selectedMaintenance, setSelectedMaintenance] = useState<MaintenanceType | null>(null);
     const [isViewOpen, setIsViewOpen] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
+    const [isDeleting, setIsDeleting] = useState<string | null>(null);
+
+    const isAdminOrTech = user?.role === 'admin' || user?.role === 'technician';
 
     // Filter states
     const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -90,6 +99,29 @@ const MaintenanceArchives: React.FC = () => {
         setIsViewOpen(true);
     };
 
+    const handleDelete = async (maintenance: MaintenanceType) => {
+        const isConfirmed = await confirm({
+            title: "Supprimer l'archive",
+            description: `Êtes-vous sûr de vouloir supprimer définitivement cet entretien pour le véhicule ${getVehicleDisplay(maintenance.vehiculeId)} ? Cette action est irréversible.`,
+            confirmText: "Supprimer",
+            variant: "destructive"
+        });
+
+        if (isConfirmed) {
+            setIsDeleting(maintenance.id);
+            try {
+                await apiClient.delete(`/maintenance/${maintenance.id}`);
+                toast.success("Archive supprimée avec succès");
+                queryClient.invalidateQueries({ queryKey: ['maintenances'] });
+            } catch (error) {
+                console.error("Error deleting maintenance:", error);
+                toast.error("Erreur lors de la suppression de l'archive");
+            } finally {
+                setIsDeleting(null);
+            }
+        }
+    };
+
     const clearFilters = () => {
         setTypeFilter('all');
         setVehicleTypeFilter('all');
@@ -129,15 +161,28 @@ const MaintenanceArchives: React.FC = () => {
             key: 'actions',
             header: 'Actions',
             cell: (item: MaintenanceType) => (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleViewDetails(item)}
-                    className="gap-2"
-                >
-                    <Eye className="h-4 w-4" />
-                    Détails
-                </Button>
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleViewDetails(item)}
+                        className="gap-2"
+                    >
+                        <Eye className="h-4 w-4" />
+                        Détails
+                    </Button>
+                    {isAdminOrTech && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(item)}
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            disabled={isDeleting === item.id}
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    )}
+                </div>
             ),
         },
     ];
@@ -258,6 +303,7 @@ const MaintenanceArchives: React.FC = () => {
                 <DataTable
                     data={filteredMaintenances}
                     columns={columns}
+                    pageSize={10}
                     searchPlaceholder="Rechercher dans les archives..."
                     searchKeys={['description', 'prestataire', 'technicien']}
                 />

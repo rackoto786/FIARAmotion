@@ -4,6 +4,7 @@ from threading import Thread
 from .. import mail, db
 from ..models import User
 from datetime import datetime
+from .date_utils import format_full_date_fr
 
 def send_email_async(msg):
     """Send email asynchronously in a background thread to avoid blocking HTTP response."""
@@ -194,7 +195,7 @@ def send_mission_creation_alert(mission, vehicle):
         <li><b>Véhicule :</b> {vehicle.immatriculation} ({vehicle.marque} {vehicle.modele})</li>
         <li><b>Missionnaire :</b> {mission.missionnaire or 'N/A'}</li>
         <li><b>Trajet :</b> {mission.lieu_depart} -> {mission.lieu_destination}</li>
-        <li><b>Dates :</b> {mission.date_debut} {f'au {mission.date_fin}' if mission.date_fin else ''}</li>
+        <li><b>Date :</b> {format_full_date_fr(mission.date_debut)} {f'au {format_full_date_fr(mission.date_fin)}' if mission.date_fin else ''}</li>
     </ul>
     """
     
@@ -216,6 +217,7 @@ def send_mission_status_notification(mission, vehicle):
     <p>La mission <b>{mission.reference}</b> est maintenant <b>{mission.state.upper()}</b>.</p>
     <ul>
         <li><b>Véhicule :</b> {vehicle.immatriculation}</li>
+        <li><b>Date de mission :</b> {format_full_date_fr(mission.date_debut)}</li>
         <li><b>Missionnaire :</b> {mission.missionnaire or 'N/A'}</li>
     </ul>
     """
@@ -233,7 +235,7 @@ def send_fuel_creation_alert(fuel_entry, vehicle):
 
     subject = f"Nouvelle entrée Carburant : {vehicle.immatriculation}"
     
-    driver_name = fuel_entry.driver.nom if fuel_entry.driver else "Inconnu"
+    driver_name = fuel_entry.demandeur.name if fuel_entry.demandeur else "Inconnu"
 
     html_content = f"""
     <h3>Nouveau plein de carburant enregistré</h3>
@@ -278,7 +280,7 @@ def send_reminder_alert(request_type, request_obj, vehicle):
     <p>La demande de type <b>{request_type}</b> pour le véhicule <b>{vehicle.immatriculation}</b> nécessite votre intervention.</p>
     <ul>
         {details}
-        <li><b>Date prévue :</b> {date_val}</li>
+        <li><b>Date prévue :</b> {format_full_date_fr(date_val) if request_type == "Mission" else date_val}</li>
     </ul>
     <p>Cette demande est prévue pour demain. Veuillez la traiter dès que possible dans l'application.</p>
     """

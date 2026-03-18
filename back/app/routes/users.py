@@ -64,7 +64,7 @@ def delete_user(user_id):
 
     try:
         # Import models we need for cleanup
-        from ..models import ActionLog, Maintenance, Mission, Planning, Notification, NotificationRead
+        from ..models import ActionLog, Maintenance, Mission, Planning, Notification, NotificationRead, FuelEntry
         
         # Clean up all related records before deleting user
         # 1. Delete action logs created by this user
@@ -84,6 +84,9 @@ def delete_user(user_id):
         
         # 6. Delete notification read status for this user
         NotificationRead.query.filter_by(user_id=user_id).delete()
+
+        # 7. Update fuel entries to set demandeur_id to NULL
+        FuelEntry.query.filter_by(demandeur_id=user_id).update({"demandeur_id": None})
         
         # Now we can safely delete the user
         db.session.delete(user)

@@ -30,6 +30,7 @@ import {
   Filter,
   X,
   Key,
+  Search,
 } from 'lucide-react';
 import {
   Popover,
@@ -60,6 +61,7 @@ const Settings: React.FC = () => {
   const [resettingUser, setResettingUser] = useState<User | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Redirect non-admin users
   useEffect(() => {
@@ -110,9 +112,20 @@ const Settings: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending'>('all');
   const [roleFilter, setRoleFilter] = useState<UserRole | 'all'>('all');
 
-  const filteredUsers = users.filter(user => {
-    if (statusFilter !== 'all' && user.status !== statusFilter) return false;
-    if (roleFilter !== 'all' && user.role !== roleFilter) return false;
+  const filteredUsers = users.filter(u => {
+    if (statusFilter !== 'all' && u.status !== statusFilter) return false;
+    if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      const matchesSearch =
+        u.name.toLowerCase().includes(term) ||
+        u.email.toLowerCase().includes(term) ||
+        (u.profileEmail?.toLowerCase() || '').includes(term);
+
+      if (!matchesSearch) return false;
+    }
+
     return true;
   });
 
@@ -272,14 +285,35 @@ const Settings: React.FC = () => {
                   </PopoverContent>
                 </Popover>
 
-                {(statusFilter !== 'all' || roleFilter !== 'all') && (
+                {(statusFilter !== 'all' || roleFilter !== 'all' || searchTerm) && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => { setStatusFilter('all'); setRoleFilter('all'); }}
+                    onClick={() => { setStatusFilter('all'); setRoleFilter('all'); setSearchTerm(''); }}
                     className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive"
+                    title="Réinitialiser tous les filtres"
                   >
                     <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+
+              <div className="relative mb-6">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Rechercher un utilisateur (nom, matricule, email)..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10 h-10 bg-muted/30 border-primary/5 focus:border-primary/20 transition-all rounded-full"
+                />
+                {searchTerm && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
+                    onClick={() => setSearchTerm('')}
+                  >
+                    <X className="h-3 w-3" />
                   </Button>
                 )}
               </div>

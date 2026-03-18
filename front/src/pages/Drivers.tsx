@@ -145,7 +145,7 @@ const Drivers: React.FC = () => {
       setIsEditOpen(false);
       resetForm();
       toast({
-        title: "Succès",
+        title: "✔ Action réussie",
         description: "Le chauffeur a été enregistré avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"
@@ -164,7 +164,7 @@ const Drivers: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['drivers'] });
       toast({
-        title: "Succès",
+        title: "✔ Opération réussie",
         description: "Le chauffeur a été supprimé avec succès.",
         variant: "default",
         className: "bg-green-500 text-white"

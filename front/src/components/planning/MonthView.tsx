@@ -10,6 +10,7 @@ interface MonthViewProps {
     onDateClick: (date: string) => void;
     onPrevMonth: () => void;
     onNextMonth: () => void;
+    onMissionClick?: (mission: any) => void;
 }
 
 export const MonthView: React.FC<MonthViewProps> = ({
@@ -17,7 +18,8 @@ export const MonthView: React.FC<MonthViewProps> = ({
     planningItems,
     onDateClick,
     onPrevMonth,
-    onNextMonth
+    onNextMonth,
+    onMissionClick,
 }) => {
     const date = new Date(currentDate);
     const year = date.getFullYear();
@@ -112,23 +114,35 @@ export const MonthView: React.FC<MonthViewProps> = ({
                                 </span>
 
                                 <div className="flex flex-col gap-1 overflow-hidden mt-1">
-                                    {items.map((item, i) => (
+                                    {items.slice(0, 3).map((item, i) => (
                                         <div
                                             key={item.id}
                                             className={cn(
-                                                "h-2.5 w-full rounded shadow-sm border-l-2 relative overflow-hidden",
-                                                item.status === 'acceptee' ? 'bg-emerald-500 border-emerald-700' :
-                                                    item.status === 'en_attente' ? 'bg-amber-500 border-amber-700' :
-                                                        item.status === 'rejetee' ? 'bg-rose-500 border-rose-700' :
-                                                            'bg-slate-500 border-slate-700'
+                                                "w-full rounded text-[9px] font-bold px-1 py-0.5 truncate border-l-2 relative overflow-hidden transition-opacity",
+                                                onMissionClick ? 'cursor-pointer hover:opacity-75' : '',
+                                                item.status === 'acceptee' ? 'bg-emerald-100 dark:bg-emerald-900/40 border-emerald-500 text-emerald-800 dark:text-emerald-300' :
+                                                    item.status === 'en_attente' ? 'bg-amber-100 dark:bg-amber-900/40 border-amber-500 text-amber-800 dark:text-amber-300' :
+                                                        item.status === 'rejetee' ? 'bg-rose-100 dark:bg-rose-900/40 border-rose-500 text-rose-800 dark:text-rose-300' :
+                                                            'bg-slate-100 dark:bg-slate-800 border-slate-400 text-slate-600'
                                             )}
-                                            style={item.status === 'en_attente' ? {
-                                                backgroundImage: 'linear-gradient(45deg, rgba(255,255,255,0.2) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0.2) 75%, transparent 75%, transparent)',
-                                                backgroundSize: '8px 8px'
-                                            } : {}}
-                                            title={`${item.status.toUpperCase()}: ${item.type}: ${item.description}`}
-                                        />
+                                            title={`${item.titre || item.description || item.type}\nStatut : ${item.status}\nDemandeur : ${item.createdByName || 'Système'}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onMissionClick?.(item);
+                                            }}
+                                        >
+                                            {item.type_mission === 'achat' && (
+                                                <span className="inline-block mr-1 bg-blue-500 text-white text-[7px] px-0.5 rounded">A</span>
+                                            )}
+                                            {item.is_recurrent && (
+                                                <span className="inline-block mr-1 bg-orange-400 text-white text-[7px] px-0.5 rounded">↺</span>
+                                            )}
+                                            {item.titre || item.type || 'Réservation'}
+                                        </div>
                                     ))}
+                                    {items.length > 3 && (
+                                        <div className="text-[9px] text-muted-foreground pl-1">+{items.length - 3}</div>
+                                    )}
                                 </div>
                             </div>
                         );

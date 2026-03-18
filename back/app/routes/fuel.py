@@ -9,7 +9,7 @@ import traceback
 from .. import db
 from ..models import FuelEntry, Vehicle, Driver, FuelMonthlyBudget, User
 from ..utils.email_utils import send_mileage_limit_alert, send_fuel_creation_alert, send_abnormal_fuel_alert
-from ..utils.auth_utils import token_required
+from ..utils.auth_utils import token_required, roles_required
 import re
 import unicodedata
 import io
@@ -20,6 +20,12 @@ from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
+
+def get_latest_fuel_entry(vehicle_id: str) -> FuelEntry:
+    """Helper to get the absolute last entered fuel entry for a vehicle."""
+    return FuelEntry.query.filter_by(vehicule_id=vehicle_id).order_by(
+        FuelEntry.created_at.desc().nullslast()
+    ).first()
 
 bp = Blueprint("fuel", __name__)
 
@@ -49,7 +55,6 @@ def fuel_to_dict(entry: FuelEntry) -> Dict[str, Any]:
         "numeroTicket": entry.numero_ticket,
         "ticketImage": entry.ticket_image,
         "soldeTicket": entry.solde_ticket,
-        "soldeTicket": entry.solde_ticket,
         "montantRistourne": entry.montant_ristourne,
         "montantTransactionAnnuler": entry.montant_transaction_annuler,
         
@@ -75,6 +80,7 @@ def fuel_to_dict(entry: FuelEntry) -> Dict[str, Any]:
         "cout": entry.cout or entry.total_achete,
         
         "statut": entry.statut,
+        "createdAt": entry.created_at.isoformat() if entry.created_at else None,
     }
 
 @bp.get("/")
@@ -88,7 +94,7 @@ def list_fuel_entries():
     if status and status != 'all':
         query = query.filter_by(statut=status)
     
-    if role in ['collaborator', 'driver', 'direction'] and user_email:
+    if role in ['collaborator', 'driver'] and user_email:
         # Filter entries they created (demandeur_id)
         # Search by both email and profile_email for robustness
         current_user = User.query.filter(
@@ -102,7 +108,7 @@ def list_fuel_entries():
         else:
             return jsonify([]), 200
             
-    entries = query.order_by(FuelEntry.date.desc()).all()
+    entries = query.order_by(FuelEntry.created_at.desc()).all()
     return jsonify([fuel_to_dict(e) for e in entries]), 200
 
 def safe_float(val):
@@ -117,15 +123,33 @@ def safe_int(val):
     except (ValueError, TypeError):
         return 0
 
-def calculate_derived_fields(data):
+def calculate_derived_fields(data, vehicle_id=None):
     # Inputs
+    prix = safe_float(data.get("prixUnitaire"))
+    
+    # Register Logic: ignore dates, always use absolute latest balance
+    if vehicle_id:
+        latest = get_latest_fuel_entry(vehicle_id)
+        ancien_solde = latest.nouveau_solde if latest else 0.0
+        
+        # Fallback to latest price if current is 0
+        if prix <= 0:
+            latest_with_price = FuelEntry.query.filter(
+                FuelEntry.vehicule_id == vehicle_id,
+                FuelEntry.prix_unitaire > 0
+            ).order_by(FuelEntry.created_at.desc()).first()
+            if latest_with_price:
+                prix = latest_with_price.prix_unitaire
+    else:
+        ancien_solde = safe_float(data.get("ancienSolde"))
+
     actuel = safe_int(data.get("actuelKm"))
     precedent = safe_int(data.get("precedentKm"))
-    prix = safe_float(data.get("prixUnitaire"))
     total_achete = safe_float(data.get("totalAchete"))
     montant_recharge = safe_float(data.get("montantRecharge"))
-    ancien_solde = safe_float(data.get("ancienSolde"))
     solde_ticket = safe_float(data.get("soldeTicket"))
+    montant_ristourne = safe_float(data.get("montantRistourne"))
+    bonus = safe_float(data.get("bonus"))
     
     # Calculations
     km_parcouru = actuel - precedent
@@ -146,10 +170,10 @@ def calculate_derived_fields(data):
     if km_parcouru > 0:
         consommation_100 = (quantite_achetee * 100) / km_parcouru
         
-    nouveau_solde = ancien_solde + montant_recharge - total_achete
+    nouveau_solde = ancien_solde + montant_recharge + montant_ristourne + bonus + safe_float(data.get("montantTransactionAnnuler")) - total_achete
     
-    # User specific difference field
-    difference_solde = solde_ticket - ancien_solde
+    # User specific difference field: How much the user's manual ticket entry differs from our calculated expected balance
+    difference_solde = solde_ticket - nouveau_solde
     
     quantite_restante = 0.0
     if prix > 0:
@@ -175,6 +199,49 @@ def calculate_derived_fields(data):
         "distance_possible_restant": distance_possible_restant,
         "difference_solde": difference_solde
     }
+
+def recalculate_vehicle_balances(vehicle_id):
+    """
+    Recalculates the entire chain of balances for a vehicle in order of creation (ignoring dates).
+    """
+    entries = FuelEntry.query.filter_by(vehicule_id=vehicle_id).order_by(
+        FuelEntry.created_at.asc()
+    ).all()
+    
+    if not entries:
+        return
+        
+    current_balance = entries[0].ancien_solde or 0.0
+    for entry in entries:
+        entry.ancien_solde = current_balance
+        # Recalculate derived fields manually to ensure consistency
+        entry.km_parcouru = (entry.actuel_km or 0) - (entry.precedent_km or 0)
+        
+        recharge = safe_float(entry.montant_recharge)
+        ristourne = safe_float(entry.montant_ristourne)
+        bonus = safe_float(entry.bonus)
+        annuler = safe_float(entry.montant_transaction_annuler)
+        achat = safe_float(entry.total_achete)
+        
+        entry.nouveau_solde = current_balance + recharge + ristourne + bonus + annuler - achat
+        entry.difference_solde = (entry.solde_ticket or 0) - entry.nouveau_solde
+        
+        if entry.prix_unitaire and entry.prix_unitaire > 0:
+            entry.quantite_achetee = achat / entry.prix_unitaire
+            entry.quantite_rechargee = recharge / entry.prix_unitaire
+            entry.quantite_restante = entry.nouveau_solde / entry.prix_unitaire
+            
+            if entry.km_parcouru > 0:
+                entry.consommation_100 = (entry.quantite_achetee * 100) / entry.km_parcouru
+                entry.cout_au_km = achat / entry.km_parcouru
+            
+            if entry.consommation_100 and entry.consommation_100 > 0:
+                entry.distance_possible = (entry.quantite_achetee * 100) / entry.consommation_100
+                entry.distance_possible_restant = (entry.quantite_restante * 100) / entry.consommation_100
+
+        current_balance = entry.nouveau_solde
+    
+    db.session.commit()
 
 @bp.get("/year-end-balance")
 def get_year_end_balance():
@@ -278,12 +345,87 @@ def get_year_end_balance():
         traceback.print_exc()
         return jsonify({"error": f"Erreur lors du calcul: {str(e)}"}), 500
 
+@bp.get("/recap-data")
+def get_fuel_recap_data():
+    """
+    Get fleet-wide status by returning the latest fuel data for every vehicle.
+    """
+    try:
+        # Fetch all vehicles
+        vehicles = Vehicle.query.all()
+        
+        recap_data = []
+        for vehicle in vehicles:
+            # Get the most recent fuel entry for this vehicle
+            entry = get_latest_fuel_entry(vehicle.id)
+            
+            # Alert logic
+            is_moto = (vehicle.type_vehicule or '').lower() == 'moto'
+            alert_threshold = 5.0 if is_moto else 25.0
+            
+            # Use data from entry if it exists, otherwise defaults
+            try:
+                quantite_restante = float(entry.quantite_restante or 0.0) if entry else 0.0
+                
+                # Fallback: if quantity is 0 but balance exists, project using latest known price
+                if quantite_restante <= 0 and entry and (entry.nouveau_solde or 0) > 0:
+                    latest_with_price = FuelEntry.query.filter(
+                        FuelEntry.vehicule_id == vehicle.id,
+                        FuelEntry.prix_unitaire > 0
+                    ).order_by(FuelEntry.date.desc(), FuelEntry.heure.desc()).first()
+                    if latest_with_price and latest_with_price.prix_unitaire > 0:
+                        quantite_restante = entry.nouveau_solde / latest_with_price.prix_unitaire
+                
+                is_low_fuel = quantite_restante <= alert_threshold
+            except (TypeError, ValueError):
+                quantite_restante = 0.0
+                is_low_fuel = True
+            
+            recap_data.append({
+                "id": vehicle.id,
+                "date": entry.date.isoformat() if entry and entry.date else None,
+                "heure": entry.heure if entry else None,
+                "numeroTicket": entry.numero_ticket if entry else None,
+                "precedentKm": entry.precedent_km if (entry and (entry.precedent_km or 0) > 0) else None,
+                "actuelKm": entry.actuel_km if (entry and (entry.actuel_km or 0) > 0) else vehicle.kilometrage_actuel,
+                "typeVehicule": vehicle.type_vehicule,
+                "marque": vehicle.marque,
+                "immatriculation": vehicle.immatriculation,
+                "numCarte": vehicle.num_nouvelle_carte_carburant,
+                "produit": vehicle.carburant.capitalize() if vehicle.carburant else (entry.produit if entry else 'N/A'),
+                "capaciteReservoir": (entry.capacite_reservoir if entry and entry.capacite_reservoir else vehicle.capacite_reservoir) or 0.0,
+                "prixUnitaire": entry.prix_unitaire if entry else None,
+                "nouveauSolde": entry.nouveau_solde if entry else 0.0, # Solde Auto
+                "quantiteRestante": quantite_restante,
+                "totalAchete": entry.total_achete if entry else 0.0, # Montant à approvisionner
+                "distancePossible": entry.distance_possible if entry else 0.0,
+                "distancePossibleRestant": entry.distance_possible_restant if entry else 0.0,
+                
+                # Simulation/Constant fields from screenshot
+                "augmentation": 110,
+                "prixUnitaire2": (entry.prix_unitaire + 110) if entry and entry.prix_unitaire else None,
+                
+                # Metadata for frontend logic
+                "isLowFuel": is_low_fuel,
+                "vType": "moto" if is_moto else "voiture",
+                "hasData": entry is not None
+            })
+            
+        # Optional: sort by immatriculation
+        recap_data.sort(key=lambda x: x['immatriculation'])
+        
+        return jsonify(recap_data), 200
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
 @bp.post("/")
 def create_fuel_entry():
     try:
         data = request.json
         
-        calcs = calculate_derived_fields(data)
+        v_id = data.get("vehiculeId")
+        calcs = calculate_derived_fields(data, v_id)
         
         # Handle date parsing
         date_val = data.get("date")
@@ -376,6 +518,9 @@ def create_fuel_entry():
         
         db.session.commit()
         
+        # Propagate balance changes
+        recalculate_vehicle_balances(entry.vehicule_id)
+        
         # Trigger email notification
         try:
             send_fuel_creation_alert(entry, vehicle)
@@ -403,7 +548,9 @@ def update_fuel_entry(id):
             return jsonify({"error": "Entrée non trouvée"}), 404
             
         data = request.json
-        calcs = calculate_derived_fields(data)
+        v_id = data.get("vehiculeId") or (entry.vehicule_id if entry else None)
+        
+        # For update, we rely on propagation later, but we need to set the base fields from input
         
         # Update fields
         mapping = {
@@ -433,16 +580,8 @@ def update_fuel_entry(id):
                     setattr(entry, attr, val)
 
         # Update calculated fields
-        entry.km_parcouru = calcs["km_parcouru"]
-        entry.quantite_rechargee = calcs["quantite_rechargee"]
-        entry.quantite_achetee = calcs["quantite_achetee"]
-        entry.cout_au_km = calcs["cout_au_km"]
-        entry.consommation_100 = calcs["consommation_100"]
-        entry.nouveau_solde = calcs["nouveau_solde"]
-        entry.quantite_restante = calcs["quantite_restante"]
-        entry.distance_possible = calcs["distance_possible"]
-        entry.distance_possible_restant = calcs["distance_possible_restant"]
-        entry.difference_solde = calcs["difference_solde"]
+        # Note: We don't recalculate nouveau_solde here because recalculate_vehicle_balances is called below
+        entry.difference_solde = (entry.solde_ticket or 0) - (entry.nouveau_solde or 0)
         
         # Explicitly update some fields if they are in data
         if "actuelKm" in data: entry.actuel_km = safe_int(data["actuelKm"])
@@ -481,6 +620,9 @@ def update_fuel_entry(id):
                     entry.alerte = ""
 
         db.session.commit()
+        
+        # Propagate balance changes
+        recalculate_vehicle_balances(entry.vehicule_id)
         from ..utils import log_action
         log_action(action="Modification", entite="Carburant", entite_id=entry.id, details=f"Mise à jour plein carburant pour {vehicle.immatriculation}")
 
@@ -499,14 +641,20 @@ def delete_fuel_entry(id):
         if not entry:
             return jsonify({"error": "Entrée non trouvée"}), 404
             
+        v_id = entry.vehicule_id
         db.session.delete(entry)
         db.session.commit()
         
-        return jsonify({"message": "Entrée supprimée"}), 200
+        # Recalculate the entire registry chain in insertion order
+        # This ensures the balance reverts to previous state before the deleted entry
+        recalculate_vehicle_balances(v_id)
+        
+        return jsonify({"message": "Entrée supprimée et solde recalculé"}), 200
     except Exception as e:
         db.session.rollback()
         print(f"Erreur suppression fuel: {str(e)}")
         return jsonify({"error": "Erreur lors de la suppression"}), 500
+
 
 @bp.post("/import")
 def import_fuel_entries():
@@ -683,7 +831,7 @@ def import_fuel_entries():
                     date=date_obj,
                     heure=str(row.get(resolved_map.get('heure')) or "00:00"),
                     station=str(row.get(resolved_map.get('station')) or ""),
-                    produit=str(row.get(resolved_map.get('produit')) or "Gasoil"),
+                    produit=str(row.get(resolved_map.get('produit')) or (vehicle.carburant if vehicle else "Gasoil")),
                     
                     prix_unitaire=input_data['prixUnitaire'],
                     actuel_km=int(input_data['actuelKm']),
@@ -961,6 +1109,7 @@ New endpoints for fuel budget management
 # Append to fuel.py after line 763
 
 @bp.get("/budgets")
+@token_required
 def get_budgets():
     """Get monthly budgets for a specific year and optional vehicle"""
     year = request.args.get('year', type=int) or datetime.now().year
@@ -983,6 +1132,8 @@ def get_budgets():
 
 
 @bp.post("/budgets")
+@token_required
+@roles_required(['admin', 'technician'])
 def create_or_update_budget():
     """Create or update a monthly budget forecast"""
     try:
@@ -1052,7 +1203,7 @@ def get_year_end_balance_with_budgets():
         
         vehicles = Vehicle.query.all()
         vehicles_data = []
-        total_overruns = 0
+        total_overruns = int(0)
         
         for vehicle in vehicles:
             # Get fuel entries for this year
@@ -1091,7 +1242,7 @@ def get_year_end_balance_with_budgets():
                     monthly_data[month]['date'] = entry.date
             
             # Add forecast data
-            vehicle_overruns = 0
+            vehicle_overruns: int = 0
             for month, budget in budget_map.items():
                 monthly_data[month]['forecast'] = budget.forecast_amount
                 
@@ -1100,7 +1251,7 @@ def get_year_end_balance_with_budgets():
                     monthly_data[month]['exceeded'] = True
                     vehicle_overruns += 1
             
-            total_overruns += vehicle_overruns
+            total_overruns: int = total_overruns + vehicle_overruns
             
             # Format for response
             monthly_list = [
@@ -1109,21 +1260,16 @@ def get_year_end_balance_with_budgets():
                     'forecast': m['forecast'],
                     'consumed': m['consumed'],
                     'balance': m['balance'],
-                    'date': m['date'].isoformat() if m['date'] else None,
+                    'date': m['date'].isoformat() if (m['date'] is not None and hasattr(m['date'], 'isoformat')) else None,
                     'exceeded': m['exceeded']
                 }
                 for m in sorted(monthly_data.values(), key=lambda x: x['month'])
             ]
             
-            # Year-end balance logic (same as before)
-            year_end_balance = 0
-            if monthly_data[12]['date']:
-                year_end_balance = monthly_data[12]['balance']
-            else:
-                for m_data in reversed(sorted(monthly_data.values(), key=lambda x: x['month'])):
-                    if m_data['date']:
-                        year_end_balance = m_data['balance']
-                        break
+            # Year-end balance = the ABSOLUTE latest balance recorded in the register
+            # (as requested: ignore dates, use card balance)
+            latest_entry = get_latest_fuel_entry(vehicle.id)
+            year_end_balance = latest_entry.nouveau_solde if latest_entry and latest_entry.nouveau_solde is not None else 0
             
             vehicles_data.append({
                 'vehicle_id': vehicle.id,

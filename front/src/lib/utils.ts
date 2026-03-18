@@ -5,6 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+import { format, parseISO, isValid } from 'date-fns';
+import { fr } from 'date-fns/locale';
+
 export function formatDateFr(date: string | Date | null | undefined): string {
   if (typeof date === 'string') {
     const parts = date.split('T')[0].split('-');
@@ -12,12 +15,22 @@ export function formatDateFr(date: string | Date | null | undefined): string {
       return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
   }
-  const d = new Date(date);
+  const d = new Date(date as any);
   if (isNaN(d.getTime())) return '-';
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
   return `${day}/${month}/${year}`;
+}
+
+export function formatFullDateFr(date: string | Date | null | undefined): string {
+  if (!date) return '-';
+  const d = typeof date === 'string' ? parseISO(date.split('T')[0]) : date;
+  if (!isValid(d)) return '-';
+
+  const formatted = format(d, 'eeee dd MMMM yyyy', { locale: fr });
+  // Capitalize first letter (Day of week)
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function formatCurrency(amount: number | null | undefined): string {
