@@ -42,6 +42,8 @@ def mission_to_dict(m: Mission) -> dict:
         "createdAt": m.created_at.isoformat() if m.created_at else None,
         "type_mission": m.type_mission,
         "cr_requis": m.cr_requis,
+        "compteRendu": m.compte_rendu,
+        "explicationRetard": m.explication_retard,
     }
 
 
@@ -153,6 +155,7 @@ def create_mission():
             distance_prevue=float(data.get("distancePrevue") or 0) if data.get("distancePrevue") else None,
             trajet=data.get("trajet"),
             description=data.get("description"),
+            compte_rendu=data.get("compteRendu"),
             type_mission=data.get("type_mission", "standard"),
             cr_requis=data.get("cr_requis", True) if data.get("type_mission") != "achat" else False
         )
@@ -291,6 +294,8 @@ def update_mission(mission_id: str):
         "distancePrevue": "distance_prevue",
         "trajet": "trajet",
         "description": "description",
+        "compteRendu": "compte_rendu",
+        "explicationRetard": "explication_retard",
     }
     
     for api_field, model_field in field_mapping.items():
@@ -314,10 +319,22 @@ def update_mission(mission_id: str):
             return datetime.fromisoformat(d_str.replace("Z", "")).date()
         return date.fromisoformat(d_str)
 
-    if "dateDebut" in data:
-        m.date_debut = parse_date(data["dateDebut"])
     if "dateFin" in data:
         m.date_fin = parse_date(data["dateFin"])
+
+    # Basic Mileage Validation
+    new_km_retour = data.get("kilometrageRetour")
+    if new_km_retour is not None:
+        try:
+            val_retour = int(new_km_retour)
+            val_depart = m.kilometrage_depart or 0
+            if val_retour <= val_depart and val_retour != 0: # 0 is often a 'not yet filled' state in front, but here we check strictly
+                 return jsonify({
+                     "success": False, 
+                     "error": f"Le kilométrage de retour ({val_retour}) doit être strictement supérieur au kilométrage de départ ({val_depart})."
+                 }), 400
+        except (ValueError, TypeError):
+            pass
 
     # Recalculate distance
     km_depart = m.kilometrage_depart or 0

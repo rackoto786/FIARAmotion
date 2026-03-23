@@ -5,6 +5,7 @@ import carImage from '@/assets/navara-car.png';
 import ceresLogo from '@/assets/ceres-logo.png';
 import promesLogo from '@/assets/promes-logo.png';
 import { User, Lock, CreditCard, Shield, Fingerprint, Eye, ArrowRight, Info, HelpCircle } from 'lucide-react';
+import { AuthorSignature } from '@/components/common/AuthorSignature';
 
 const Login: React.FC = () => {
   const navigate = useNavigate();
@@ -185,6 +186,10 @@ const Login: React.FC = () => {
               <button className="register-redirect" onClick={() => navigate('/register')}>
                 S'inscrire
               </button>
+              
+              <div className="mt-4 pt-4 border-t border-white/5 opacity-50 hover:opacity-100 transition-opacity">
+                <AuthorSignature />
+              </div>
             </div>
           </div>
         </section>

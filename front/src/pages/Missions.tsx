@@ -33,6 +33,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn, formatDateFr } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -63,6 +64,30 @@ const Missions: React.FC = () => {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingMission, setEditingMission] = useState<Mission | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isCrDialogOpen, setIsCrDialogOpen] = useState(false);
+  const [crText, setCrText] = useState('');
+  const [crKmDepart, setCrKmDepart] = useState<number | ''>('');
+  const [crKmRetour, setCrKmRetour] = useState<number | ''>('');
+  const [crMissionnaireRetour, setCrMissionnaireRetour] = useState('');
+  const [crHeureRetour, setCrHeureRetour] = useState('');
+  const [crExplicationRetard, setCrExplicationRetard] = useState('');
+
+  const crKmParcouru = (typeof crKmRetour === 'number' && typeof crKmDepart === 'number' && crKmRetour >= crKmDepart) 
+    ? crKmRetour - crKmDepart 
+    : 0;
+
+  const isKmInvalid = typeof crKmRetour === 'number' && typeof crKmDepart === 'number' && crKmRetour <= crKmDepart;
+
+  useEffect(() => {
+    if (isCrDialogOpen && selectedMission) {
+      setCrKmDepart(selectedMission.kilometrageDepart ?? '');
+      setCrKmRetour(selectedMission.kilometrageRetour ?? '');
+      setCrMissionnaireRetour(selectedMission.missionnaireRetour ?? '');
+      setCrHeureRetour(floatHourToString(selectedMission.heureRetour));
+      setCrText(selectedMission.compteRendu ?? '');
+      setCrExplicationRetard(selectedMission.explicationRetard ?? '');
+    }
+  }, [isCrDialogOpen, selectedMission]);
 
 
 
@@ -241,6 +266,35 @@ const Missions: React.FC = () => {
         description: `La mission ${mission.reference} a été archivée avec succès.`,
         className: "bg-green-500 text-white"
       });
+    } catch (err: any) {
+      toast({ title: 'Erreur', description: err.message, variant: 'destructive' });
+    }
+  };
+
+  const handleSaveCr = async () => {
+    if (!selectedMission) return;
+    const plannedHour = selectedMission.heureRetour || 0;
+    const actualHour = stringToFloatHour(crHeureRetour);
+    const isLate = actualHour > (plannedHour + 1);
+
+    try {
+      await apiClient.patch(`/missions/${selectedMission.id}`, { 
+        compteRendu: crText,
+        explicationRetard: isLate ? crExplicationRetard : '',
+        kilometrageDepart: crKmDepart === '' ? 0 : crKmDepart,
+        kilometrageRetour: crKmRetour === '' ? 0 : crKmRetour,
+        missionnaireRetour: crMissionnaireRetour,
+        heureRetour: actualHour
+      });
+      queryClient.invalidateQueries({ queryKey: ['missions'] });
+      queryClient.invalidateQueries({ queryKey: ['vehicles'] });
+      toast({
+        title: '✔ CR enregistré',
+        description: `Le Compte Rendu de la mission a été enregistré.`,
+        className: "bg-green-500 text-white"
+      });
+      setIsCrDialogOpen(false);
+      setIsViewOpen(false);
     } catch (err: any) {
       toast({ title: 'Erreur', description: err.message, variant: 'destructive' });
     }
@@ -1155,8 +1209,8 @@ const Missions: React.FC = () => {
               <div className="grid grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-500 uppercase">Véhicule *</Label>
-                  <Select value={formState.vehiculeId} onValueChange={v => setFormState({ ...formState, vehiculeId: v })} disabled={!isAdminOrTech}>
-                    <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                  <Select value={formState.vehiculeId} onValueChange={v => setFormState({ ...formState, vehiculeId: v })}>
+                    <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>
                       {vehicles.map(v => (<SelectItem key={v.id} value={v.id}>{v.immatriculation} - {v.marque}</SelectItem>))}
                     </SelectContent>
@@ -1171,8 +1225,8 @@ const Missions: React.FC = () => {
                       className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
                     />
                   ) : (
-                    <Select value={formState.conducteurId} onValueChange={v => setFormState({ ...formState, conducteurId: v })} disabled={!isAdminOrTech}>
-                      <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                    <Select value={formState.conducteurId} onValueChange={v => setFormState({ ...formState, conducteurId: v })}>
+                      <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                       <SelectContent>
                         {drivers.map(d => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
                       </SelectContent>
@@ -1202,8 +1256,7 @@ const Missions: React.FC = () => {
                   <Input
                     value={formState.lieuDepart}
                     onChange={e => setFormState({ ...formState, lieuDepart: e.target.value })}
-                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                    disabled={!isAdminOrTech}
+                    className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
                   />
                 </div>
 
@@ -1220,8 +1273,7 @@ const Missions: React.FC = () => {
                             value={dest}
                             onChange={(e) => updateDestination(index, e.target.value)}
                             placeholder={index === 0 ? "Première destination" : `Destination ${index + 1}`}
-                            className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10 disabled:opacity-50 disabled:cursor-not-allowed"
-                            disabled={!isAdminOrTech}
+                            className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10"
                           />
                           <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono opacity-30 select-none">
                             {index === formState.destinations.length - 1 ? 'Destination finale' : `Destination ${index + 1}`}
@@ -1235,8 +1287,7 @@ const Missions: React.FC = () => {
                               variant="outline"
                               size="icon"
                               onClick={() => removeDestination(index)}
-                              className="h-10 w-10 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                              disabled={!isAdminOrTech}
+                              className="h-10 w-10 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 border-slate-200 dark:border-zinc-800"
                             >
                               <X className="h-4 w-4" />
                             </Button>
@@ -1247,8 +1298,7 @@ const Missions: React.FC = () => {
                             variant="outline"
                             size="icon"
                             onClick={addDestination}
-                            className="h-10 w-10 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-slate-200 dark:border-zinc-800 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                            disabled={!isAdminOrTech}
+                            className="h-10 w-10 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-slate-200 dark:border-zinc-800 shadow-sm"
                           >
                             <Plus className="h-4 w-4" />
                           </Button>
@@ -1362,9 +1412,17 @@ const Missions: React.FC = () => {
 
 
 
+                {user?.id === selectedMission.createdById && selectedMission.state === 'en_cours' && selectedMission.cr_requis && (
+                  <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={() => setIsCrDialogOpen(true)}>
+                    <FileText className="mr-2 h-4 w-4" /> Saisir CR Mission
+                  </Button>
+                )}
+
                 {/* Terminer & Archiver : admin/tech seulement */}
                 {['admin', 'technician'].includes(user?.role || '') && (() => {
-                  return ['termine', 'en_cours'].includes(selectedMission.state) && (
+                  const crIsFilled = (selectedMission.kilometrageRetour && selectedMission.kilometrageRetour > 0) || !selectedMission.cr_requis;
+                  
+                  return ['termine', 'en_cours'].includes(selectedMission.state) && crIsFilled && (
                     <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => {
                       handleFinish(selectedMission);
                       setIsViewOpen(false);
@@ -1383,6 +1441,163 @@ const Missions: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Sheet CR Mission */}
+      <Sheet open={isCrDialogOpen} onOpenChange={setIsCrDialogOpen}>
+        <SheetContent side="right" className="sm:max-w-[500px] p-0 flex flex-col bg-white dark:bg-zinc-950">
+          <SheetHeader className="p-6 border-b bg-slate-50/50 dark:bg-zinc-900/20">
+            <div className="flex items-center gap-2 mb-1">
+              <ClipboardList className="w-5 h-5 text-purple-600" />
+              <SheetTitle className="text-xl font-bold">Rapport de Mission</SheetTitle>
+            </div>
+            <SheetDescription className="text-slate-500">
+              {selectedMission?.reference} — Saisissez les informations finales
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {/* KM Fields in a row */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">KM DÉPART *</Label>
+                <Input 
+                  type="number" 
+                  value={crKmDepart} 
+                  onChange={e => setCrKmDepart(e.target.value ? Number(e.target.value) : '')}
+                  className="bg-slate-50/50 dark:bg-zinc-900/50 border-slate-200"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">KM RETOUR *</Label>
+                <Input 
+                  type="number" 
+                  value={crKmRetour} 
+                  onChange={e => setCrKmRetour(e.target.value ? Number(e.target.value) : '')} 
+                  className={cn(
+                    "bg-slate-50/50 dark:bg-zinc-900/50 border-slate-200",
+                    isKmInvalid ? "border-red-500 focus-visible:ring-red-500" : ""
+                  )}
+                />
+                {isKmInvalid && (
+                  <p className="text-[10px] text-red-500 font-medium">Le retour doit être &gt; au départ</p>
+                )}
+              </div>
+            </div>
+
+            {/* Total KM Full Width */}
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">DISTANCE TOTALE PARCOURUE (KM)</Label>
+              <Input 
+                type="number" 
+                value={crKmParcouru} 
+                className="bg-slate-50 dark:bg-zinc-900 border-slate-100 font-semibold text-blue-600"
+                readOnly 
+              />
+              <p className="text-[10px] text-slate-400 italic">Calculée automatiquement (Km retour - Km départ)</p>
+            </div>
+            
+            {/* Hour Return Row */}
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">HEURE DE RETOUR EXACTE *</Label>
+              <div className="relative group">
+                <Input 
+                  type="time" 
+                  value={crHeureRetour} 
+                  onChange={e => setCrHeureRetour(e.target.value)}
+                  className={cn(
+                    "h-12 text-lg font-medium bg-white dark:bg-zinc-950 pr-10",
+                    (() => {
+                      const plannedHour = selectedMission?.heureRetour || 0;
+                      const actualHour = stringToFloatHour(crHeureRetour);
+                      return actualHour >= (plannedHour + 1) ? "border-orange-400 ring-2 ring-orange-400/20" : "border-green-500 ring-2 ring-green-500/20";
+                    })()
+                  )}
+                />
+                <Clock className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">MISSIONNAIRE AU RETOUR</Label>
+              <Input 
+                value={crMissionnaireRetour} 
+                onChange={e => setCrMissionnaireRetour(e.target.value)}
+                placeholder="Ex: Jean Dupont"
+                className="bg-slate-50/50 dark:bg-zinc-900/50 border-slate-200"
+              />
+              <p className="text-[10px] text-slate-400 italic">Laisser identique si pas de changement</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Notes / Compte Rendu (Optionnel)</Label>
+              <Textarea
+                value={crText}
+                onChange={(e) => setCrText(e.target.value)}
+                placeholder="Saisissez les notes détaillées si nécessaire..."
+                className="text-sm min-h-[100px] bg-slate-50/50 dark:bg-zinc-900/50 border-slate-200"
+              />
+            </div>
+
+            {/* Delay Alert & Explanation Box */}
+            {(() => {
+              const plannedHour = selectedMission?.heureRetour || 0;
+              const actualHour = stringToFloatHour(crHeureRetour);
+              const isLate = actualHour >= (plannedHour + 1);
+              const delayMin = Math.round((actualHour - plannedHour) * 60);
+              
+              if (isLate) {
+                return (
+                  <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div className="flex items-center gap-3 p-3 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-800/30">
+                      <div className="bg-amber-100 dark:bg-amber-800 p-2 rounded-full">
+                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      </div>
+                      <p className="text-sm text-amber-800 dark:text-amber-300 font-medium">
+                        Retard détecté de <span className="font-bold">{delayMin} min</span> par rapport à l'arrivée estimée ({floatHourToString(plannedHour)}).
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-[11px] font-bold text-orange-600 uppercase tracking-wider flex items-center">
+                        EXPLICATION DU RETARD *
+                      </Label>
+                      <Textarea
+                        value={crExplicationRetard}
+                        onChange={(e) => setCrExplicationRetard(e.target.value)}
+                        placeholder="Expliquez la raison du retard (embouteillages, incident, détour...)"
+                        className="border-orange-300 focus-visible:ring-orange-400 bg-orange-50/30 dark:bg-orange-950/20 text-sm min-h-[80px]"
+                      />
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+          </div>
+
+          <SheetFooter className="p-6 border-t bg-white dark:bg-zinc-950 flex flex-row gap-3">
+            <Button variant="outline" onClick={() => setIsCrDialogOpen(false)} className="flex-1 h-12 rounded-full font-semibold">
+              Annuler
+            </Button>
+            <Button 
+              disabled={
+                crKmRetour === '' || 
+                crHeureRetour === '' || 
+                isKmInvalid || 
+                (() => {
+                  const plannedHour = selectedMission?.heureRetour || 0;
+                  const actualHour = stringToFloatHour(crHeureRetour);
+                  return actualHour >= (plannedHour + 1) && !crExplicationRetard.trim();
+                })()
+              } 
+              onClick={handleSaveCr} 
+              className="flex-1 h-12 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold shadow-lg shadow-purple-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            >
+              Valider & Archiver
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
 
     </div>

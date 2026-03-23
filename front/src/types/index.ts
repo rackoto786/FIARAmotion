@@ -178,6 +178,8 @@ export interface Mission {
   zone?: 'ville' | 'periferie';
   type_mission?: string;
   cr_requis?: boolean;
+  compteRendu?: string;
+  explicationRetard?: string;
 }
 
 export interface Planning {

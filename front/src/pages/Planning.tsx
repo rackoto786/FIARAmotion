@@ -1660,8 +1660,8 @@ Desc: ${planning.description}
                           className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
                         />
                       ) : (
-                        <Select value={formData.vehiculeId} onValueChange={v => setFormData({ ...formData, vehiculeId: v })} disabled={!(user?.role === 'admin' || user?.role === 'technician')}>
-                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                        <Select value={formData.vehiculeId} onValueChange={v => setFormData({ ...formData, vehiculeId: v })}>
+                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                           <SelectContent>
                             {vehicles.map((v: any) => (<SelectItem key={v.id} value={v.id}>{v.immatriculation || v.matricule} - {v.marque}</SelectItem>))}
                           </SelectContent>
@@ -1677,8 +1677,8 @@ Desc: ${planning.description}
                           className="bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-800 text-slate-500"
                         />
                       ) : (
-                        <Select value={formData.conducteurId} onValueChange={v => setFormData({ ...formData, conducteurId: v })} disabled={!(user?.role === 'admin' || user?.role === 'technician')}>
-                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                        <Select value={formData.conducteurId} onValueChange={v => setFormData({ ...formData, conducteurId: v })}>
+                          <SelectTrigger className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                           <SelectContent>
                             {drivers.map((d: any) => (<SelectItem key={d.id} value={d.id}>{d.prenom} {d.nom}</SelectItem>))}
                           </SelectContent>
@@ -1699,8 +1699,7 @@ Desc: ${planning.description}
                       <Input
                         value={formData.lieuDepart}
                         onChange={e => setFormData({ ...formData, lieuDepart: e.target.value })}
-                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                        disabled={!(user?.role === 'admin' || user?.role === 'technician')}
+                        className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800"
                       />
                     </div>
 
@@ -1717,8 +1716,7 @@ Desc: ${planning.description}
                                 value={dest}
                                 onChange={(e) => updateDestination(index, e.target.value)}
                                 placeholder={index === 0 ? "Première destination" : `Destination ${index + 1}`}
-                                className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10 disabled:opacity-50 disabled:cursor-not-allowed"
-                                disabled={!(user?.role === 'admin' || user?.role === 'technician')}
+                                className="bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 pr-10"
                               />
                             </div>
 
@@ -1729,8 +1727,7 @@ Desc: ${planning.description}
                                   variant="outline"
                                   size="icon"
                                   onClick={() => removeDestination(index)}
-                                  className="h-10 w-10 text-red-500 hover:text-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                                  disabled={!(user?.role === 'admin' || user?.role === 'technician')}
+                                  className="h-10 w-10 text-red-500 hover:text-red-700"
                                 >
                                   <X className="h-4 w-4" />
                                 </Button>
@@ -1741,8 +1738,7 @@ Desc: ${planning.description}
                                 variant="outline"
                                 size="icon"
                                 onClick={addDestination}
-                                className="h-10 w-10 text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                                disabled={!(user?.role === 'admin' || user?.role === 'technician')}
+                                className="h-10 w-10 text-blue-500"
                               >
                                 <Plus className="h-4 w-4" />
                               </Button>

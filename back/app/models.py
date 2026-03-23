@@ -292,6 +292,8 @@ class Mission(db.Model):
     kilometrage_retour = db.Column(db.Integer)
     kilometre_parcouru = db.Column(db.Integer)  # Calculé
     description = db.Column(db.Text)
+    compte_rendu = db.Column(db.Text)
+    explication_retard = db.Column(db.Text)
     trajet = db.Column(db.Text)
     created_by_id = db.Column(db.String, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
